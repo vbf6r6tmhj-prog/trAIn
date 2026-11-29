@@ -1378,16 +1378,21 @@ function exHistory(exId, sessions) {
   }).filter(Boolean);
 }
 
-// The area's main lift: its biggest compound lift (heaviest weight), logged at least twice if possible.
+// The area's two main lifts: its biggest compound lifts (heaviest weight), logged at least twice if possible.
 // Ties go to the more classic lift (squat before RDL, bench before machine press), then to the one logged more.
 const MAIN_LIFTS = ['squat', 'deadlift', 'bench press', 'overhead press', 'shoulder press', 'barbell row', 'row', 'pull-up', 'chin-up', 'pulldown', 'dip', 'chest press', 'leg press', 'hip thrust', 'lunge', 'press'];
-function mainLift(hist) {
+function mainLifts(hist) {
   const prio = id => { const n = ex(id).name.toLowerCase(); const i = MAIN_LIFTS.findIndex(k => n.includes(k)); return i < 0 ? 99 : i; };
   const heaviest = h => Math.max(...h.h.map(q => +q.top.w || 0));
   let pool = hist.filter(h => prio(h.id) < 99);
-  if (!pool.length) pool = hist;
+  const compound = pool.length > 0;
+  if (!compound) pool = hist;
   if (pool.some(h => h.h.length >= 2)) pool = pool.filter(h => h.h.length >= 2);
-  return pool.slice().sort((x, y) => heaviest(y) - heaviest(x) || prio(x.id) - prio(y.id) || y.h.length - x.h.length)[0];
+  const ranked = pool.slice().sort((x, y) => heaviest(y) - heaviest(x) || prio(x.id) - prio(y.id) || y.h.length - x.h.length);
+  if (compound) return ranked.slice(0, 2);
+  // Arms (no compound lifts): the top triceps lift and the top biceps lift
+  const curl = h => /curl/i.test(ex(h.id).name);
+  return [ranked.find(h => !curl(h)), ranked.find(curl)].filter(Boolean);
 }
 function areaStats(area, sessions, weeks) {
   const exIds = data.exercises.filter(x => area.muscles.includes(x.muscle) && x.type !== 'cardio').map(x => x.id);
@@ -1427,14 +1432,13 @@ function renderProgress() {
   function areaCardHtml(a, st) {
       const ch = st.change, up = ch !== null && ch >= 0.5, down = ch !== null && ch <= -0.5;
       const lastSets = st.sets[weeks.indexOf(lastFull)] || 0;
-      const topEx = mainLift(st.hist);
-      const topNow = topEx.h[topEx.h.length - 1];
+      const mains = mainLifts(st.hist);
       return `<div class="card area" data-area="${a.name}">
         <div class="row"><div class="grow"><div class="eyebrow">${a.name}</div>
           <div class="headline">${ch === null ? '<span class="muted">Not enough history yet</span>' : `<span class="${up ? 'up' : down ? 'down' : ''}">${up ? '▲' : down ? '▼' : '●'} ${Math.abs(Math.round(ch))}%</span><div class="muted small" style="font-weight:400">${up ? 'stronger' : down ? 'weaker' : 'about the same'} since ${prettyDate(weeks.find((w, i) => st.index[i].v !== null))}</div>`}</div></div>
           <div class="center"><div class="big-num" style="font-size:28px">${lastSets}</div><div class="muted tiny">sets, week of ${prettyDate(lastFull)}</div></div></div>
         ${indexChart(weeks.slice(0, weeks.indexOf(lastFull) + 1), st.index.slice(0, weeks.indexOf(lastFull) + 1))}
-        <div class="muted small" style="margin-top:6px">Main lift: <b style="color:var(--text)">${esc(ex(topEx.id).name)}</b> · ${fmtKg(+topNow.top.w)} × ${topNow.top.r} on ${prettyDate(topNow.date)}</div>
+        <div class="muted small" style="margin-top:6px">${mains.length > 1 ? 'Main lifts' : 'Main lift'}:${mains.map(m => { const now = m.h[m.h.length - 1]; return `<div class="mainlift"><b style="color:var(--text)">${esc(ex(m.id).name)}</b> · ${fmtKg(+now.top.w)} × ${now.top.r} on ${prettyDate(now.date)}</div>`; }).join('')}</div>
         ${openArea === a.name ? `<hr><div class="eyebrow" style="margin-bottom:6px">Each exercise · tap for its chart</div>
           ${st.hist.sort((x, y) => y.h.length - x.h.length).map(x => { const f = x.h[0], l = x.h[x.h.length - 1], pct = x.h.length > 1 ? Math.round((l.e / f.e - 1) * 100) : null;
             return `<div class="exrow" data-ex="${x.id}"><div class="grow">${esc(ex(x.id).name)}<div class="muted tiny">${x.h.length} session${x.h.length === 1 ? '' : 's'} · latest ${fmtKg(+l.top.w)} × ${l.top.r}</div></div>
