@@ -151,6 +151,8 @@
   .chart .wdot { fill: var(--muted); opacity: .6; }
   ol.steps { padding-left: 20px; line-height: 1.5; }
   ol.steps li { margin: 8px 0; }
+  .sesscard { display: flex; align-items: center; gap: 12px; cursor: pointer; padding: 16px 18px; margin: 10px 0; }
+  .sesscard h2 { margin: 0; }
   .exsum { margin-top: 6px; line-height: 1.5; }
   .excard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 10px 0; }
   .excard.open { border-color: #4b5a37; background: linear-gradient(180deg, #232b1f, #1b1f1b); }
@@ -414,16 +416,14 @@ function renderGym() {
     ${data.current ? `<div class="resume" id="resume"><span class="pulse"></span><div class="grow"><b>Continue ${esc(data.current.dayName)}</b>
       <div class="muted small">${prettyDate(data.current.date)} · ${workingCount(data.current)} sets logged</div></div><span style="color:var(--lime)">Resume ›</span></div>` : ''}
     <div class="row" style="margin-top:22px"><h2 class="grow">Your sessions</h2><span class="muted small">${plan.days.length} days</span></div>
-    <div class="muted tiny">Finished sessions move to the bottom. Press and hold one to move it.</div>
+    <div class="muted tiny">Tap a session to start it. Finished ones move to the bottom. Press and hold one to move it.</div>
     <div id="gcards">${days.map((d, i) => {
       const last = finishedSessions().find(s => s.dayId === d.id);
       const isSug = i === 0 && sug;
-      return `<div class="pcard" data-pk="${d.id}"><div class="card ${isSug ? 'hi' : ''}">
-        <div class="eyebrow ${isSug ? 'lime' : ''}">${isSug ? 'Up next' : (d.weekday >= 0 ? WEEKDAYS[d.weekday] : 'Any day')}${d.optional ? ' · optional' : ''}${doneThisWeek.has(d.id) ? ' · <span class="lime">✓ done this week</span>' : ''}</div>
-        <h2>${esc(d.name)}</h2>
-        <div class="muted small exsum">${d.items.map(it => esc(ex(it.exId).name)).join(' · ') || 'No exercises yet'}</div>
-        ${last && nextTimeLine(last) ? `<div class="lasttime aim"><span class="lime">✦ Aim for</span> · from the AI report<br><b>${esc(nextTimeLine(last))}</b></div>` : ''}
-        <button class="${isSug ? 'primary' : 'soft'} big" data-start="${d.id}" style="margin-top:14px">▶&nbsp; Start session</button>
+      return `<div class="pcard" data-pk="${d.id}"><div class="card sesscard ${isSug ? 'hi' : ''}" data-start="${d.id}">
+        <h2 class="grow">${esc(d.name)}</h2>
+        ${isSug ? '<span class="lime small">Up next</span>' : doneThisWeek.has(d.id) ? '<span class="muted small">✓ this week</span>' : ''}
+        <span class="muted chev">›</span>
       </div></div>`; }).join('')}</div>
     <button class="outline big" data-start="">+ Freestyle session</button>`;
   // Dragging sets the order of the rotation (saved in the plan, so the Plan tab follows it too)
@@ -457,6 +457,7 @@ function renderLogging(s) {
   if (e && (!draft || draft.fi !== fi)) { const sg = suggestion(s, e); draft = { fi, w: sg.w, r: sg.r, warm: false, rir: '', editIndex: null }; }
   const wStep = cardio ? 1 : (data.unit === 'kg' ? 2.5 : 5);
   const done = s.entries.filter(en => working(en.sets).length).length;
+  const sessLast = s.dayId ? finishedSessions().find(x => x.id !== s.id && x.dayId === s.dayId) : null, sessAim = nextTimeLine(sessLast);
   const row = (en, i) => {
     const xx = ex(en.exId), last = lastFor(en.exId, s.id), aim = aiTargetFor(en.exId, s.id), n = working(en.sets).length, open = i === fi;
     const head = `<div class="exhead" data-tap="${i}">
@@ -494,7 +495,8 @@ function renderLogging(s) {
     <div class="row" style="margin-top:12px"><button class="icon" id="back" aria-label="Back">‹</button>
       <div class="grow"><div class="eyebrow">${prettyDay(s.date)} · ${done} of ${s.entries.length} done</div><h2>${esc(s.dayName)}</h2></div>
       <button class="soft" id="finish">Finish</button></div>
-    ${s.entries.length ? `<div class="muted tiny" style="margin-top:6px">Tap an exercise to log it. Press and hold to move it.</div>` : `<div class="empty">No exercises yet.</div>`}
+    ${sessAim ? `<div class="lasttime aim"><span class="lime">✦ Aim for this session</span> · from the AI report on ${prettyDate(sessLast.date)}<br><b>${esc(sessAim)}</b></div>` : ''}
+    ${s.entries.length ? `<div class="muted tiny" style="margin-top:10px">Tap an exercise to log it. Press and hold to move it.</div>` : `<div class="empty">No exercises yet.</div>`}
     <div id="exlist">${s.entries.map(row).join('')}</div>
     <button class="outline big" id="addEx" style="margin-top:4px">+ Add an exercise</button>
     <div class="card"><label class="field" for="notes" style="margin-top:0">Session notes</label>
