@@ -148,36 +148,36 @@ function seed() {
     ['Flat barbell bench press', 'Chest'], ['Flat dumbbell press', 'Chest'], ['Incline dumbbell press', 'Chest'],
     ['Incline barbell press', 'Chest'], ['Machine chest press', 'Chest'], ['Cable fly', 'Chest'], ['Dumbbell fly', 'Chest'],
     ['Pec deck', 'Chest'], ['Weighted dips', 'Chest'],
+    ['Single-arm machine row', 'Back'], ['Machine lat pulldown', 'Back'], ['Parallel-grip lat pulldown', 'Back'],
     ['Wide-grip seated row (machine)', 'Back'], ['Narrow-grip seated row', 'Back'], ['Barbell row', 'Back'],
     ['Single-arm dumbbell row', 'Back'], ['Wide-grip lat pulldown', 'Back'], ['Narrow-grip lat pulldown', 'Back'], ['Pull-ups', 'Back'],
     ['Seated dumbbell shoulder press', 'Shoulders'], ['Machine shoulder press', 'Shoulders'], ['Barbell overhead press', 'Shoulders'],
     ['Dumbbell lateral raise', 'Shoulders'], ['Cable lateral raise', 'Shoulders'], ['Reverse fly', 'Shoulders'],
     ['Incline seated dumbbell curl', 'Biceps'], ['Standing hammer curl', 'Biceps'], ['EZ-bar curl', 'Biceps'], ['EZ-bar preacher curl', 'Biceps'],
-    ['Tricep pushdown (bar)', 'Triceps'], ['Overhead cable extension (rope)', 'Triceps'],
+    ['Tricep pushdown (bar)', 'Triceps'], ['Tricep pushdown (rope)', 'Triceps'], ['Overhead cable extension (rope)', 'Triceps'],
     ['Squat', 'Quads'], ['Leg press', 'Quads'], ['Leg extension', 'Quads'],
-    ['Romanian deadlift', 'Hamstrings'], ['Leg curl', 'Hamstrings'],
-    ['Hip abductor machine', 'Glutes'], ['Hip adductor machine', 'Other'],
+    ['Romanian deadlift', 'Hamstrings'], ['Leg curl', 'Hamstrings'], ['Standing leg curl', 'Hamstrings'],
+    ['Hip abductor machine', 'Glutes'], ['Standing hip abductor', 'Glutes'], ['Hip adductor machine', 'Other'],
     ['Cardio', 'Cardio'],
   ].map(([name, muscle]) => ({ id: uid(), name, muscle, type: muscle === 'Cardio' ? 'cardio' : 'weight' }));
   const by = n => lib.find(e => e.name === n).id;
   const it = (n, sets = 3, reps = '8-12') => ({ exId: by(n), sets, reps });
   const plan = {
-    id: uid(), name: 'Upper / Lower (Nov 2026)', created: todayStr(),
+    id: uid(), name: 'Upper / Lower + cardio (Nov 2026)', created: todayStr(),
     days: [
-      { id: uid(), name: 'Upper A', blurb: 'Press · fly · row · pulldown', weekday: 1, items: [
-        it('Flat barbell bench press', 3, '6-10'), it('Pec deck', 3, '10-15'), it('Wide-grip seated row (machine)'),
-        it('Wide-grip lat pulldown'), it('Dumbbell lateral raise', 3, '12-15'), it('Incline seated dumbbell curl', 3, '10-12')] },
-      { id: uid(), name: 'Legs', blurb: 'Squat · hinge · machines', weekday: 2, items: [
-        it('Squat', 3, '6-10'), it('Romanian deadlift', 3, '8-10'), it('Hip abductor machine', 3, '12-15'),
-        it('Leg extension', 3, '10-15'), it('Leg curl', 3, '10-15')] },
-      { id: uid(), name: 'Shoulders & Biceps', blurb: 'Press · laterals · rear delts · curls', weekday: 3, items: [
-        it('Seated dumbbell shoulder press'), it('Cable lateral raise', 3, '12-15'), it('Reverse fly', 3, '12-15'),
-        it('Standing hammer curl', 3, '10-12'), it('EZ-bar curl', 3, '10-12'), it('Cardio', 1, '20 min')] },
-      { id: uid(), name: 'Upper B', blurb: 'Dips · incline press · row · pulldown', weekday: 4, items: [
-        it('Weighted dips', 3, '6-10'), it('Incline dumbbell press'), it('Single-arm dumbbell row'),
-        it('Narrow-grip lat pulldown'), it('Tricep pushdown (bar)', 3, '10-15'), it('Overhead cable extension (rope)', 3, '10-15')] },
-      { id: uid(), name: 'Light legs', blurb: 'Lighter legs + cardio', weekday: 5, optional: true, items: [
-        it('Leg press', 3, '12-15'), it('Leg extension', 3, '12-15'), it('Leg curl', 3, '12-15'), it('Cardio', 1, '20 min')] },
+      { id: uid(), name: 'Upper A', blurb: 'Bench · row · fly · pulldown', weekday: 1, items: [
+        it('Flat barbell bench press', 3, '8-10'), it('Wide-grip seated row (machine)', 3, '10-12'), it('Cable fly', 3, '10-15'),
+        it('Parallel-grip lat pulldown', 3, '10-12'), it('Dumbbell lateral raise', 2, '12-15'), it('Incline seated dumbbell curl', 2, '10-15')] },
+      { id: uid(), name: 'Legs', blurb: 'Leg press · curls · hips', weekday: 2, items: [
+        it('Leg press', 3, '12-15'), it('Standing leg curl', 3, '12-15'), it('Standing hip abductor', 3, '12-15'),
+        it('Leg extension', 3, '10-12'), it('Hip adductor machine', 2, '12-15')] },
+      { id: uid(), name: 'Shoulders & Arms', blurb: 'Press · laterals · rear delts · arms', weekday: 3, items: [
+        it('Machine shoulder press', 3, '10-12'), it('Cable lateral raise', 3, '12-15'), it('Standing hammer curl', 3, '12-15'),
+        it('Reverse fly', 2, '15-20'), it('EZ-bar curl', 2, '10-12'), it('Overhead cable extension (rope)', 2, '12-15')] },
+      { id: uid(), name: 'Cardio', blurb: 'Steep incline walk', weekday: 4, items: [it('Cardio', 1, '30 min')] },
+      { id: uid(), name: 'Upper B', blurb: 'Dips · row · incline press · pulldown', weekday: 5, items: [
+        it('Weighted dips', 3, '10-12'), it('Single-arm machine row', 3, '10-12'), it('Incline dumbbell press', 3, '10-12'),
+        it('Wide-grip lat pulldown', 3, '10-12'), it('Dumbbell lateral raise', 2, '12-18'), it('Tricep pushdown (bar)', 2, '10-15')] },
     ]
   };
   return { version: 2, unit: 'kg', exercises: lib, plans: [plan], activePlanId: plan.id, sessions: [], current: null };
@@ -655,12 +655,38 @@ function renderPlan() {
   });
 }
 
+// ---------- Importing history ----------
+// Format: {"trainImport":1,"sessions":[{"date":"2026-11-03","day":"Upper A","notes":"","ex":[["Exercise name","Muscle",[[weight,reps],...]],...]}]}
+function importHistory(d) {
+  if (!d || d.trainImport !== 1 || !Array.isArray(d.sessions)) throw new Error('bad format');
+  let added = 0, skipped = 0;
+  d.sessions.forEach(si => {
+    if (data.sessions.some(s => s.finished && s.date === si.date && s.dayName === si.day)) { skipped++; return; }
+    const day = data.plans.flatMap(p => p.days).find(x => x.name.toLowerCase() === String(si.day).toLowerCase());
+    data.sessions.push({
+      id: uid(), date: si.date, dayId: day ? day.id : null, dayName: si.day, notes: si.notes || '', effort: null, finished: true,
+      entries: si.ex.map(([name, muscle, sets]) => {
+        let e = exByName(data, name, false);
+        if (!e) { e = { id: uid(), name, muscle: MUSCLES.includes(muscle) ? muscle : 'Other', type: muscle === 'Cardio' ? 'cardio' : 'weight' }; data.exercises.push(e); }
+        return { exId: e.id, sets: sets.map(([w, r, warm]) => ({ w: num(w), r: num(r), warm: !!warm })) };
+      })
+    });
+    added++;
+  });
+  return { added, skipped };
+}
+
 // ---------- Settings ----------
 function renderSettings() {
   $('#app').innerHTML = `<h1 style="margin-top:16px">Settings</h1>
     <div class="card"><h3>Units</h3>
       <select id="unit" style="margin-top:10px"><option value="kg">Kilograms (kg)</option><option value="lb">Pounds (lb)</option></select>
       <p class="muted small">This only changes the label. It doesn't convert numbers you've already logged.</p></div>
+    <div class="card"><h3>Import past workouts</h3>
+      <p class="muted small">Paste workout history that Claude has prepared for you, or pick the file. Sessions you already have are skipped, so importing twice is safe.</p>
+      <textarea id="impText" rows="3" placeholder="Paste here"></textarea>
+      <div class="row" style="margin-top:10px"><button class="primary grow" id="impGo">Import</button><button class="grow outline" id="impFile">Choose file</button></div>
+      <input type="file" id="file2" accept=".json,application/json,text/plain" hidden></div>
     <div class="card"><h3>Backup</h3>
       <p class="muted small">Your workouts are saved on this phone only. Download a backup now and then, so you don't lose them if you clear your browser or change phones.</p>
       <div class="row"><button class="primary grow" id="exp">Download backup</button><button class="grow outline" id="imp">Restore backup</button></div>
@@ -675,6 +701,15 @@ function renderSettings() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   $('#imp').onclick = () => $('#file').click();
+  const doImport = text => {
+    try {
+      const r = importHistory(JSON.parse(text.trim()));
+      save(); toast(`Imported ${r.added} session(s)${r.skipped ? `, skipped ${r.skipped} already here` : ''}`); render();
+    } catch (err) { toast("That doesn't look like workout history from Claude"); }
+  };
+  $('#impGo').onclick = () => { const t = $('#impText').value; if (t.trim()) doImport(t); };
+  $('#impFile').onclick = () => $('#file2').click();
+  $('#file2').onchange = async e => { const f = e.target.files[0]; if (f) doImport(await f.text()); };
   $('#file').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try {
