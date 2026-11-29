@@ -1167,7 +1167,7 @@ function renderProgress() {
   const blocks = [];
   if (reviewWeek) blocks.push(['review', aiCardHtml('week-' + reviewWeek, `Weekly review · week of ${prettyDate(reviewWeek)}`, (data.reviews || {})[reviewWeek], 'weekly review')]);
   const target = data.weekTarget || activePlan().days.filter(d => !d.optional).length;
-  blocks.push(['sessions', `<div class="card" id="wkTarget" style="cursor:pointer"><div class="row"><div class="eyebrow grow">Sessions per week</div><span class="muted small">This week ${perWeek[perWeek.length - 1]} / ${target} ✎</span></div>${barChart(weeks, perWeek, 'sessions')}</div>`]);
+  blocks.push(['sessions', `<div class="card" id="sessCard"><div class="row"><div class="eyebrow grow">Sessions per week</div><button class="link small" id="wkTarget">This week ${perWeek[perWeek.length - 1]} / ${target} ✎</button></div>${barChart(weeks, perWeek, 'sessions', true)}<div class="muted tiny">Tap a bar to see that week's sessions.</div></div>`]);
   blocks.push(['body', weightCardHtml()]);
   cards.forEach(({ a, st }) => blocks.push(['area-' + a.name, areaCardHtml(a, st)]));
   const order = data.progOrder || [];
@@ -1201,6 +1201,7 @@ function renderProgress() {
   if (reviewWeek) wireAiCard('week-' + reviewWeek, () => weekPrompt(reviewWeek), r => { data.reviews = data.reviews || {}; data.reviews[reviewWeek] = r; }, REPORT_OPTS);
   makeSortable($('#pcards'), keys => { data.progOrder = keys; save(); });
   $('#wkTarget').onclick = openWeekTarget;
+  $$('#sessCard [data-week]').forEach(r => r.onclick = () => { histWeek = r.dataset.week; tab = 'history'; render(); window.scrollTo(0, 0); });
   $$('.area').forEach(c => c.onclick = ev => {
     const r = ev.target.closest('[data-ex]');
     if (r) { progEx = r.dataset.ex; return openExerciseChart(); }
@@ -1257,14 +1258,15 @@ function spark(vals) {
   return `<svg class="spark" viewBox="0 0 70 24"><path d="${d}"/></svg>`;
 }
 
-function barChart(weeks, vals, unit) {
+function barChart(weeks, vals, unit, tappable) {
   const W = 340, H = 120, B = 22, T = 18, n = vals.length, gap = n > 8 ? 5 : 8, bw = (W - gap * (n - 1)) / n, max = Math.max(1, ...vals);
   return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${unit} per week">
     <line x1="0" x2="${W}" y1="${H - B}" y2="${H - B}" class="grid"/>
     ${vals.map((v, i) => { const h = (v / max) * (H - B - T), bx = i * (bw + gap), by = H - B - h, r = Math.min(4, bw / 2);
       return `${v ? `<path d="M${bx},${H - B} V${by + r} Q${bx},${by} ${bx + r},${by} H${bx + bw - r} Q${bx + bw},${by} ${bx + bw},${by + r} V${H - B} Z" class="bar"/>` : ''}
         <text x="${bx + bw / 2}" y="${by - 5}" class="lab" text-anchor="middle">${v}</text>
-        ${i === 0 || i === n - 1 || n <= 6 ? `<text x="${bx + bw / 2}" y="${H - 6}" class="axis" text-anchor="middle">${i === n - 1 ? 'This wk' : prettyDate(weeks[i])}</text>` : ''}`; }).join('')}
+        ${i === 0 || i === n - 1 || n <= 6 ? `<text x="${bx + bw / 2}" y="${H - 6}" class="axis" text-anchor="middle">${i === n - 1 ? 'This wk' : prettyDate(weeks[i])}</text>` : ''}
+        ${tappable && v ? `<rect x="${bx}" y="0" width="${bw}" height="${H}" fill="transparent" data-week="${weeks[i]}" style="cursor:pointer"/>` : ''}`; }).join('')}
   </svg>`;
 }
 
@@ -1516,10 +1518,13 @@ function makeSortable(container, onDone, handle) {
 }
 
 // ---------- History ----------
+let histWeek = null;   // set when you tap a week's bar on Progress
 function renderHistory() {
-  const list = finishedSessions();
-  if (!list.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div>`; return; }
-  $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1>` + list.map(s => `
+  const all = finishedSessions(), list = histWeek ? all.filter(s => weekOf(s.date) === histWeek) : all;
+  if (!all.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div>`; return; }
+  $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1>` +
+    (histWeek ? `<div class="row" style="margin:4px 0 6px"><div class="grow"><b>Week of ${prettyDate(histWeek)}</b> <span class="muted">· ${list.length} session${list.length === 1 ? '' : 's'}</span></div><button class="chip" id="histAll">Show all ✕</button></div>` : '') +
+    list.map(s => `
     <div class="card" data-id="${s.id}" style="cursor:pointer">
       <div class="row"><div class="grow"><div class="eyebrow">${prettyDay(s.date)}</div><h3>${esc(s.dayName)}</h3></div>
         <div class="muted small" style="text-align:right">${workingCount(s)} sets${s.effort ? `<br>effort ${s.effort}/10` : ''}</div></div>
@@ -1527,6 +1532,7 @@ function renderHistory() {
       ${s.notes ? `<div class="muted small" style="margin-top:6px">${esc(s.notes)}</div>` : ''}
     </div>`).join('') + `<p class="muted small center">Tap a session to change it.</p>`;
   $$('[data-id]').forEach(el => el.onclick = () => { editingId = el.dataset.id; tab = 'gym'; render(); window.scrollTo(0, 0); });
+  if ($('#histAll')) $('#histAll').onclick = () => { histWeek = null; render(); };
 }
 
 // ---------- Plan ----------
@@ -1727,7 +1733,7 @@ async function backupNow() {
   save(); toast('Backup downloaded'); render();
 }
 
-$$('nav button').forEach(b => b.onclick = () => { closeSheet(); tab = b.dataset.tab; editingId = null; if (data.current) { data.current.open = tab === 'gym' && data.current.open; } render(); window.scrollTo(0, 0); });
+$$('nav button').forEach(b => b.onclick = () => { closeSheet(); tab = b.dataset.tab; histWeek = null; editingId = null; if (data.current) { data.current.open = tab === 'gym' && data.current.open; } render(); window.scrollTo(0, 0); });
 // ---------- Automatic reports ----------
 // A web app can't run while it's closed, so this catches up whenever the app is opened or gets signal:
 // a report for each session finished in the app, and the weekly review from Sunday afternoon.
