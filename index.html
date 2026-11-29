@@ -1281,7 +1281,7 @@ function renderCoach() {
       const r = await aiAsk(history, { search: 2, effort: 'low', system: coachContext(), cache: true, onText: liveText('chat') });
       msgs.push({ role: 'assistant', text: r.text, cost: r.cost });
     } catch (e) { msgs.push({ role: 'assistant', text: e.message, error: true }); }
-    chatBusy = false; save(); if (tab === 'coach' && coachView === 'chat') { render(); window.scrollTo(0, document.body.scrollHeight); }
+    chatBusy = false; save(); if (tab === 'coach' && coachView === 'chat') { const y = window.scrollY; render(); window.scrollTo(0, y); }   // stay where you're reading
   };
   $$('[data-q]').forEach(b => b.onclick = () => send(b.dataset.q));
   if ($('#chatSend')) $('#chatSend').onclick = () => send($('#chatIn').value);
