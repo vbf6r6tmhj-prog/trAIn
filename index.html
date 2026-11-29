@@ -472,9 +472,31 @@ function upperTrend(days = 28) {
   }).filter(v => v !== null);
   return r.length ? { pct: 100 * r.reduce((a, b) => a + b, 0) / r.length, n: r.length, from } : null;
 }
+// Areas not trained for a week or more (only areas trained at some point)
+function staleAreas(days = 7) {
+  const sessions = finishedSessions(), today = new Date(dstr(new Date()) + 'T12:00:00');
+  return AREAS.map(a => {
+    const s = sessions.find(x => x.entries.some(e => a.muscles.includes(ex(e.exId).muscle) && ex(e.exId).type !== 'cardio' && working(e.sets).some(st => +st.r > 0)));
+    if (!s) return null;
+    const ago = Math.round((today - new Date(s.date + 'T12:00:00')) / 864e5);
+    return ago >= days ? { name: a.name, ago } : null;
+  }).filter(Boolean).sort((x, y) => y.ago - x.ago);
+}
+// Lifts in the next session where one more rep than your best would set a new best
+function withinReach(max = 2) {
+  const day = suggestDay(); if (!day) return null;
+  const sessions = finishedSessions();
+  const prio = id => { const n = ex(id).name.toLowerCase(); const i = MAIN_LIFTS.findIndex(k => n.includes(k)); return i < 0 ? 99 : i; };
+  const lifts = startingExercises(day).map(e => e.exId).filter(id => ex(id).type !== 'cardio').map(id => {
+    const h = exHistory(id, sessions); if (!h.length) return null;
+    const best = h.reduce((b, q) => (+q.top.w > +b.top.w || (+q.top.w === +b.top.w && +q.top.r > +b.top.r)) ? q : b);
+    return { id, w: best.top.w, r: +best.top.r + 1 };
+  }).filter(Boolean).sort((a, b) => prio(a.id) - prio(b.id) || +b.w - +a.w).slice(0, max);
+  return lifts.length ? { day, lifts } : null;
+}
 function gymStatsHtml() {
-  const bests = recentBests(), tr = upperTrend();
-  if (!bests.length && !tr) return '';
+  const bests = recentBests(), tr = upperTrend(), reach = withinReach(), stale = staleAreas();
+  if (!bests.length && !tr && !reach && !stale.length) return '';
   const up = tr && tr.pct >= 0.5, down = tr && tr.pct <= -0.5;
   return `<div class="card">
     ${tr ? `<div class="eyebrow">Upper-body strength · last 4 weeks</div>
@@ -482,6 +504,9 @@ function gymStatsHtml() {
         <div class="muted small" style="font-weight:400">${up ? 'stronger' : down ? 'weaker' : 'about the same'} since ${prettyDate(tr.from)}, across ${tr.n} exercise${tr.n === 1 ? '' : 's'}</div></div>` : ''}
     ${bests.length ? `${tr ? '<hr>' : ''}<div class="eyebrow" style="margin-bottom:4px">Recent bests</div>
       ${bests.map(b => `<div class="bestrow"><span class="lime">★</span><span class="grow">${esc(ex(b.exId).name)}</span><b>${esc(setText(b.exId, { w: b.top.w, r: b.top.r }))}</b><span class="muted tiny">${prettyDate(b.date)}</span></div>`).join('')}` : ''}
+    ${reach ? `<hr><div class="eyebrow" style="margin-bottom:4px">New best within reach · ${esc(reach.day.name)}</div>
+      ${reach.lifts.map(l => `<div class="bestrow"><span class="lime">↗</span><span class="grow">${esc(ex(l.id).name)}</span><b>${esc(setText(l.id, { w: l.w, r: l.r }))}</b></div>`).join('')}` : ''}
+    ${stale.length ? `<hr>${stale.map(a => `<div class="bestrow"><span style="color:var(--danger)">●</span><span class="grow">${a.name}</span><span class="muted small">last trained ${a.ago} days ago</span></div>`).join('')}` : ''}
   </div>`;
 }
 
