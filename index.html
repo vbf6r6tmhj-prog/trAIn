@@ -675,8 +675,13 @@ async function aiAsk(prompt, opts = {}) {
   const messages = Array.isArray(prompt) ? prompt.slice() : [{ role: 'user', content: prompt }];
   const sys = opts.system || COACH_BRIEF;
   let tools = opts.search ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: opts.search }] : undefined;
-  let version = '2026-10-21', retried = {};
+  let version = '2026-10-21', retried = {}, thinkingDisplay = true;
   let out = '', usage = { in: 0, out: 0, searches: 0 };
+  const t0 = Date.now(); let hiddenAt = null, events = 0, lastEv = '';
+  const onVis = () => { if (document.visibilityState === 'hidden' && hiddenAt === null) hiddenAt = Math.round((Date.now() - t0) / 1000); };
+  document.addEventListener('visibilitychange', onVis);
+  const diag = () => `after ${Math.round((Date.now() - t0) / 1000)}s, ${events} events, last ${lastEv || 'none'}${hiddenAt !== null ? `, app left at ${hiddenAt}s` : ''}`;
+  try {
   for (let turn = 0; turn < 6; turn++) {
     let res;
     try {
@@ -686,14 +691,16 @@ async function aiAsk(prompt, opts = {}) {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': version,
           'anthropic-dangerous-direct-browser-access': 'true' },
-        body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, stream: true, system: opts.cache ? [{ type: 'text', text: sys, cache_control: { type: 'ephemeral' } }] : sys, messages, ...(tools ? { tools } : {}) })
+        body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, stream: true, ...(thinkingDisplay ? { thinking: { type: 'adaptive', display: 'summarized' } } : {}), ...(opts.effort ? { output_config: { effort: opts.effort } } : {}), system: opts.cache ? [{ type: 'text', text: sys, cache_control: { type: 'ephemeral' } }] : sys, messages, ...(tools ? { tools } : {}) })
       });
-    } catch (e) { throw new Error("Couldn't reach the AI. Check your signal and try again.\n\n(Details for Claude: fetch failed before a reply: " + (e && e.message || e) + ')'); }
+    } catch (e) { throw new Error("Couldn't reach the AI. Check your signal and try again.\n\n(Details for Claude: fetch failed before a reply: " + (e && e.message || e) + ', ' + diag() + ')'); }
     if (!res.ok) {
       let body = null; try { body = await res.json(); } catch (e) {}
       const msg = body && body.error && body.error.message || '';
       const detail = `\n\n(Details for Claude: ${res.status} ${body && body.error && body.error.type || ''} ${msg})`.slice(0, 400);
       // Fall back quietly where we can: an older API version, or no web search if it isn't switched on for the account
+      if (res.status === 400 && thinkingDisplay && /thinking|display/i.test(msg)) { thinkingDisplay = false; turn--; continue; }
+      if (res.status === 400 && opts.effort && /effort|output_config/i.test(msg)) { opts = { ...opts, effort: undefined }; turn--; continue; }
       if (res.status === 400 && /anthropic-version/i.test(msg) && !retried.version) { retried.version = true; version = '2023-06-01'; turn--; continue; }
       if ((res.status === 400 || res.status === 403) && tools && /web.?search|tool/i.test(msg) && !retried.tools) { retried.tools = true; tools = undefined; turn--; continue; }
       if (res.status === 401) throw new Error("The AI key wasn't accepted. Check it in Settings (it should start sk-ant-)." + detail);
@@ -707,6 +714,7 @@ async function aiAsk(prompt, opts = {}) {
     try {
       const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
       const handle = ev => {
+        events++; lastEv = ev.type + (ev.delta && ev.delta.type ? '/' + ev.delta.type : ev.content_block ? '/' + ev.content_block.type : '');
         if (ev.type === 'message_start') u = Object.assign({}, ev.message && ev.message.usage);
         else if (ev.type === 'content_block_start') blocks[ev.index] = Object.assign({}, ev.content_block);
         else if (ev.type === 'content_block_delta') {
@@ -738,7 +746,7 @@ async function aiAsk(prompt, opts = {}) {
         if (e.apiType === 'overloaded_error' || e.apiType === 'api_error') throw new Error('The AI is busy right now. Try again in a minute.\n\n(Details for Claude: stream ' + e.apiType + ' ' + e.message + ')');
         throw new Error('The AI stopped part-way.\n\n(Details for Claude: stream ' + e.apiType + ' ' + e.message + ')');
       }
-      throw new Error('The connection dropped while the AI was writing. Keep the app open (screen on) until it finishes, then try again.\n\n(Details for Claude: ' + (e && e.message || e) + ')');
+      throw new Error('The connection dropped while the AI was writing. Keep the app open (screen on) until it finishes, then try again.\n\n(Details for Claude: ' + (e && e.message || e) + ', ' + diag() + ')');
     }
     usage.in += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.05;
     usage.out += u.output_tokens || 0;
@@ -747,9 +755,10 @@ async function aiAsk(prompt, opts = {}) {
     out += content.filter(b => b.type === 'text').map(b => b.text || '').join('');
     if (stop === 'refusal') throw new Error("The AI declined to write this one. Try again.");
     if (stop === 'pause_turn') { messages.push({ role: 'assistant', content }); out = ''; continue; }
-    if (!stop) throw new Error('The connection dropped while the AI was writing. Keep the app open (screen on) until it finishes, then try again.\n\n(Details for Claude: stream ended without a stop reason)');
+    if (!stop) throw new Error('The connection dropped while the AI was writing. Keep the app open (screen on) until it finishes, then try again.\n\n(Details for Claude: stream ended without a stop reason, ' + diag() + ')');
     break;
   }
+  } finally { document.removeEventListener('visibilitychange', onVis); }
   if (!out.trim()) throw new Error('The AI sent back an empty reply. Try again.');
   // Opus 5.5 list price: $4 per million input tokens, $20 per million output, $10 per 1,000 searches
   const cost = usage.in * 4e-6 + usage.out * 20e-6 + usage.searches * 0.01;
@@ -787,7 +796,7 @@ function splitScore(text) {
 
 // The report card shown on a past session, and the weekly review card on Progress
 function aiCardHtml(id, title, report, what) {
-  if (aiBusy[id]) return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div><div class="ai-wait"><span class="pulse"></span>Writing your ${what}… this can take a minute or two. Keep the app open.</div><div class="md" id="live-${id}"></div></div>`;
+  if (aiBusy[id]) return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div><div class="ai-wait"><span class="pulse"></span><span class="grow">Writing your ${what}… this can take a minute or two. Keep the app open and the screen on.</span><span class="secs muted tiny"></span></div><div class="md" id="live-${id}"></div></div>`;
   if (report) {
     const { score, body } = splitScore(report.text);
     return `<div class="card ai"><div class="row"><div class="grow"><div class="eyebrow lime">✦ ${title}</div></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}</div>
@@ -814,6 +823,7 @@ function wireAiCard(id, promptFn, store, opts) {
   });
 }
 const liveText = id => t => { const el = document.getElementById('live-' + id); if (el) el.innerHTML = md(splitScore(t).body); };
+setInterval(() => { $$('.ai-wait').forEach(el => { el.dataset.t = (+el.dataset.t || 0) + 1; const sp = el.querySelector('.secs'); if (sp) sp.textContent = el.dataset.t + 's'; }); }, 1000);
 function alertBox(msg) { sheet(`<h2>No report this time</h2><p style="white-space:pre-wrap">${esc(msg)}</p><button class="primary big" data-x>OK</button>`, el => { $('[data-x]', el).onclick = closeSheet; }); }
 
 // ---------- Coach chat ----------
@@ -921,7 +931,7 @@ function renderCoach() {
     try {
       const history = msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text }));
       while (history.length && history[0].role !== 'user') history.shift();
-      const r = await aiAsk(history, { search: 3, system: coachContext(), cache: true, onText: liveText('chat') });
+      const r = await aiAsk(history, { search: 2, effort: 'low', system: coachContext(), cache: true, onText: liveText('chat') });
       msgs.push({ role: 'assistant', text: r.text, cost: r.cost });
     } catch (e) { msgs.push({ role: 'assistant', text: e.message, error: true }); }
     chatBusy = false; save(); if (tab === 'coach' && coachView === 'chat') { render(); window.scrollTo(0, document.body.scrollHeight); }
@@ -1105,7 +1115,7 @@ function renderProgress() {
     <p class="muted tiny">Strength % uses an estimated 1-rep max from your best set (weight and reps combined), compared with the first time you logged each exercise, averaged across the exercises you did that week. Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
 
   wireWeightCard();
-  if (reviewWeek) wireAiCard('week-' + reviewWeek, () => weekPrompt(reviewWeek), r => { data.reviews = data.reviews || {}; data.reviews[reviewWeek] = r; }, { search: 5 });
+  if (reviewWeek) wireAiCard('week-' + reviewWeek, () => weekPrompt(reviewWeek), r => { data.reviews = data.reviews || {}; data.reviews[reviewWeek] = r; }, { search: 2 });
   makeSortable($('#pcards'), keys => { data.progOrder = keys; save(); });
   $$('.area').forEach(c => c.onclick = ev => {
     const r = ev.target.closest('[data-ex]');
@@ -1644,7 +1654,7 @@ async function autoReports() {
     data.aiFailedWeeks = data.aiFailedWeeks || {};
     if (wk && !autoFailed[id] && !data.aiFailedWeeks[wk]) {
       aiBusy[id] = true; refresh(); toast('Writing your weekly review…');
-      try { data.reviews = data.reviews || {}; data.reviews[wk] = await aiAsk(weekPrompt(wk), { search: 5, onText: liveText(id) }); save(); toast('Weekly review ready on Progress'); }
+      try { data.reviews = data.reviews || {}; data.reviews[wk] = await aiAsk(weekPrompt(wk), { search: 2, onText: liveText(id) }); save(); toast('Weekly review ready on Progress'); }
       catch (e) { autoFailed[id] = e.message; data.aiFailedWeeks[wk] = true; save(); if (tab === 'progress') alertBox(e.message); }
       finally { delete aiBusy[id]; refresh(); }
     }
