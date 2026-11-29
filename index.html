@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="trAIn">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
 <title>trAIn</title>
 <style>
   :root {
@@ -691,6 +694,8 @@ function renderSettings() {
 $$('nav button').forEach(b => b.onclick = () => { closeSheet(); tab = b.dataset.tab; editingId = null; if (data.current) { data.current.open = tab === 'gym' && data.current.open; } render(); window.scrollTo(0, 0); });
 save();
 render();
+// Keep a copy of the app on the phone so it opens without signal
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
