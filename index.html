@@ -91,9 +91,23 @@
   .navrow { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-top: 16px; color: var(--lime); cursor: pointer; }
   /* Nav */
   nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-around; background: #171b17; border-top: 1px solid var(--line); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); z-index: 5; }
-  nav button { flex: 1; max-width: 120px; background: none; color: var(--muted); padding: 8px 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; }
+  nav button { flex: 1; max-width: 110px; min-width: 0; background: none; color: var(--muted); padding: 8px 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; }
   nav button svg { width: 24px; height: 24px; }
   nav button.on { color: var(--lime); background: var(--lime-soft); }
+  .chart { width: 100%; height: auto; display: block; margin-top: 10px; overflow: visible; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .axis { fill: var(--muted); font-size: 11px; }
+  .chart .lab { fill: var(--text); font-size: 12px; font-weight: 700; }
+  .chart .line { fill: none; stroke: var(--lime); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .dot { fill: var(--lime); stroke: var(--card); stroke-width: 2; }
+  .chart .hit { fill: transparent; cursor: pointer; }
+  .chart .pt.sel .dot { r: 7; fill: var(--text); }
+  .chart .bar { fill: var(--lime); }
+  .mbar { display: grid; grid-template-columns: 92px 1fr 48px; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; }
+  .mtrack { height: 10px; border-radius: 5px; background: var(--field); overflow: hidden; }
+  .mfill { height: 100%; background: var(--lime); border-radius: 0 4px 4px 0; }
+  .mval { text-align: right; }
+  details summary { cursor: pointer; }
   .empty { text-align: center; color: var(--muted); padding: 32px 0; }
   .toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: .95; }
@@ -114,6 +128,7 @@
 <main id="app"></main>
 <nav>
   <button data-tab="gym"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/></svg>Gym</button>
+  <button data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</button>
   <button data-tab="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>History</button>
   <button data-tab="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Plan</button>
   <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
@@ -311,7 +326,7 @@ let draft = null;       // the set being entered: {w, r, warm, rir, editIndex}
 
 function render() {
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  ({ gym: renderGym, history: renderHistory, plan: renderPlan, settings: renderSettings })[tab]();
+  ({ gym: renderGym, progress: renderProgress, history: renderHistory, plan: renderPlan, settings: renderSettings })[tab]();
 }
 
 function renderGym() {
@@ -564,6 +579,144 @@ function openFinish(s) {
       toast('Session saved'); tab = 'history'; render(); window.scrollTo(0, 0);
     };
   });
+}
+
+// ---------- Progress ----------
+let progEx = null, progMetric = 'top', progWeek = null;
+const e1rm = (w, r) => (+w || 0) * (1 + (+r || 0) / 30);  // Epley estimate
+const weekOf = date => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dstr(d); };
+const fmtKg = v => (Math.round(v * 10) / 10) + data.unit;
+
+function renderProgress() {
+  const sessions = finishedSessions();
+  if (!sessions.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">Progress</h1><div class="empty">Log or import a few sessions and your charts will appear here.</div>`; return; }
+
+  // Exercises with weighted history, most logged first
+  const counts = {};
+  sessions.forEach(s => s.entries.forEach(e => { if (ex(e.exId).type !== 'cardio' && working(e.sets).length) counts[e.exId] = (counts[e.exId] || 0) + 1; }));
+  const exIds = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || ex(a).name.localeCompare(ex(b).name));
+  if (!progEx || !counts[progEx]) { const bench = exIds.find(id => ex(id).name === 'Flat barbell bench press'); progEx = bench && counts[bench] > 1 ? bench : exIds[0]; }
+
+  // Points for the chosen exercise, oldest first
+  const pts = sessions.slice().reverse().map(s => {
+    const e = s.entries.find(x => x.exId === progEx); if (!e) return null;
+    const ws = working(e.sets).filter(st => st.w !== '' && st.r !== ''); if (!ws.length) return null;
+    const top = ws.reduce((a, b) => (+b.w > +a.w || (+b.w === +a.w && +b.r > +a.r)) ? b : a);
+    const best = ws.reduce((a, b) => e1rm(b.w, b.r) > e1rm(a.w, a.r) ? b : a);
+    return { date: s.date, sets: e.sets, top, best, v: progMetric === 'top' ? +top.w : e1rm(best.w, best.r) };
+  }).filter(Boolean);
+
+  // Weekly sets per muscle group
+  const weeks = [...new Set(sessions.map(s => weekOf(s.date)))].sort().reverse();
+  if (!progWeek || !weeks.includes(progWeek)) progWeek = weeks[0];
+  const setsByMuscle = wk => {
+    const m = {};
+    sessions.filter(s => weekOf(s.date) === wk).forEach(s => s.entries.forEach(e => {
+      const x = ex(e.exId); if (x.type === 'cardio') return;
+      m[x.muscle] = (m[x.muscle] || 0) + working(e.sets).length;
+    }));
+    return m;
+  };
+  const cur = setsByMuscle(progWeek);
+  const prevWk = weeks[weeks.indexOf(progWeek) + 1];
+  const prev = prevWk ? setsByMuscle(prevWk) : {};
+  const muscles = MUSCLES.filter(m => cur[m] || prev[m]);
+  const maxSets = Math.max(1, ...muscles.map(m => cur[m] || 0));
+
+  // Sessions per week, last 8 weeks (Monday start)
+  const wkList = []; { const d = new Date(weekStart() + 'T12:00:00'); for (let i = 7; i >= 0; i--) { const x = new Date(d); x.setDate(d.getDate() - 7 * i); wkList.push(dstr(x)); } }
+  const perWeek = wkList.map(w => ({ w, n: sessions.filter(s => weekOf(s.date) === w).length }));
+  const maxN = Math.max(1, ...perWeek.map(p => p.n));
+
+  // Personal bests
+  const pbs = exIds.map(id => {
+    let best = null;
+    sessions.forEach(s => s.entries.forEach(e => { if (e.exId === id) working(e.sets).forEach(st => { if (!best || +st.w > +best.w || (+st.w === +best.w && +st.r > +best.r)) best = { ...st, date: s.date }; }); }));
+    return { id, best };
+  }).filter(p => p.best);
+
+  $('#app').innerHTML = `
+    <h1 style="margin-top:16px">Progress</h1>
+    <div class="card">
+      <div class="eyebrow">Lift over time</div>
+      <select id="pex" style="margin-top:8px">${exIds.map(id => `<option value="${id}" ${id === progEx ? 'selected' : ''}>${esc(ex(id).name)} (${counts[id]})</option>`).join('')}</select>
+      <div class="row" style="margin-top:10px">
+        <button class="chip ${progMetric === 'top' ? 'on' : ''}" data-metric="top">Top weight</button>
+        <button class="chip ${progMetric === 'e1rm' ? 'on' : ''}" data-metric="e1rm">Estimated 1-rep max</button>
+      </div>
+      ${lineChart(pts)}
+      <div id="ptip" class="muted small" style="min-height:22px;margin-top:4px">${pts.length ? 'Tap a point for details.' : ''}</div>
+      ${progMetric === 'e1rm' ? `<p class="muted tiny">Estimated 1-rep max turns weight and reps into one number so different sets can be compared (Epley formula). It's a guide, not a test.</p>` : ''}
+      <details style="margin-top:8px"><summary class="muted small">Every session as a table</summary>
+        <ul class="hist-sets">${pts.slice().reverse().map(p => `<li><span class="muted">${prettyDate(p.date)}</span> · ${esc(setsText(progEx, p.sets))}</li>`).join('')}</ul></details>
+    </div>
+
+    <div class="card">
+      <div class="row"><div class="grow"><div class="eyebrow">Working sets per muscle</div><h3 style="margin-top:4px">Week of ${prettyDate(progWeek)}</h3></div>
+        <select id="pwk" style="width:auto">${weeks.map(w => `<option value="${w}" ${w === progWeek ? 'selected' : ''}>${prettyDate(w)}</option>`).join('')}</select></div>
+      <div style="margin-top:12px">${muscles.map(m => {
+        const n = cur[m] || 0, p = prev[m] || 0, diff = n - p;
+        return `<div class="mbar"><div class="mname">${m}</div>
+          <div class="mtrack"><div class="mfill" style="width:${(n / maxSets) * 100}%"></div></div>
+          <div class="mval"><b>${n}</b>${prevWk ? ` <span class="muted tiny">${diff > 0 ? '+' + diff : diff === 0 ? '=' : diff}</span>` : ''}</div></div>`; }).join('') || '<p class="muted">No sets that week.</p>'}</div>
+      ${prevWk ? `<p class="muted tiny">Small numbers compare with the week of ${prettyDate(prevWk)}. Warm-ups excluded. Each exercise counts toward its main muscle only.</p>` : ''}
+    </div>
+
+    <div class="card">
+      <div class="eyebrow">Sessions per week</div>
+      ${weekBars(perWeek, maxN)}
+    </div>
+
+    <div class="card">
+      <div class="eyebrow">Personal bests</div>
+      <p class="muted tiny" style="margin:4px 0 0">Heaviest working set for each exercise.</p>
+      ${MUSCLES.map(m => { const list = pbs.filter(p => ex(p.id).muscle === m); return list.length ? `<div class="group">${m}</div>` + list.map(p =>
+        `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="grow">${esc(ex(p.id).name)}</span><b>${fmtKg(+p.best.w)} × ${p.best.r}</b><span class="muted tiny" style="width:52px;text-align:right">${prettyDate(p.best.date)}</span></div>`).join('') : ''; }).join('')}
+    </div>`;
+
+  $('#pex').onchange = ev => { progEx = ev.target.value; render(); };
+  $('#pwk').onchange = ev => { progWeek = ev.target.value; render(); };
+  $$('[data-metric]').forEach(b => b.onclick = () => { progMetric = b.dataset.metric; render(); });
+  $$('[data-pt]').forEach(c => c.onclick = () => {
+    const p = pts[+c.dataset.pt];
+    $$('[data-pt]').forEach(x => x.classList.toggle('sel', x === c));
+    $('#ptip').innerHTML = `<b style="color:var(--text)">${prettyDay(p.date)}</b> · ${esc(setsText(progEx, p.sets))}${progMetric === 'e1rm' ? ` · est. 1RM ${fmtKg(p.v)}` : ''}`;
+  });
+}
+
+function lineChart(pts) {
+  if (!pts.length) return '<p class="muted">No sets logged for this exercise yet.</p>';
+  const W = 340, H = 180, L = 36, R = 44, T = 14, B = 26;
+  const vs = pts.map(p => p.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  const pad = Math.max(2.5, (hi - lo) * 0.15); lo = Math.max(0, lo - pad); hi = hi + pad;
+  const step = niceStep((hi - lo) / 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const t0 = new Date(pts[0].date).getTime(), t1 = new Date(pts[pts.length - 1].date).getTime();
+  const x = d => pts.length === 1 ? (L + (W - R)) / 2 : L + ((new Date(d).getTime() - t0) / (t1 - t0)) * (W - R - L);
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const ticks = []; for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(v);
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const last = pts[pts.length - 1];
+  const xl = [pts[0], pts[pts.length - 1]].filter((p, i, a) => i === 0 || p.date !== a[0].date);
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(ex(progEx).name)} ${progMetric === 'top' ? 'top weight' : 'estimated one-rep max'} over time">
+    ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${Math.round(v * 10) / 10}</text>`).join('')}
+    ${xl.map(p => `<text x="${x(p.date)}" y="${H - 6}" class="axis" text-anchor="${p === pts[0] && pts.length > 1 ? 'start' : 'end'}">${prettyDate(p.date)}</text>`).join('')}
+    <path d="${path}" class="line"/>
+    ${pts.map((p, i) => `<g data-pt="${i}" class="pt"><circle cx="${x(p.date)}" cy="${y(p.v)}" r="16" class="hit"/><circle cx="${x(p.date)}" cy="${y(p.v)}" r="5" class="dot"/></g>`).join('')}
+    <text x="${x(last.date) + 9}" y="${y(last.v) + 4}" class="lab">${fmtKg(last.v)}</text>
+  </svg>`;
+}
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw || 1))); const n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
+
+function weekBars(perWeek, maxN) {
+  const W = 340, H = 130, B = 22, T = 18, gap = 8, bw = (W - gap * (perWeek.length - 1)) / perWeek.length;
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Sessions per week, last 8 weeks">
+    <line x1="0" x2="${W}" y1="${H - B}" y2="${H - B}" class="grid"/>
+    ${perWeek.map((p, i) => { const h = (p.n / maxN) * (H - B - T), bx = i * (bw + gap), by = H - B - h;
+      return `${p.n ? `<path d="M${bx},${H - B} V${by + 4} Q${bx},${by} ${bx + 4},${by} H${bx + bw - 4} Q${bx + bw},${by} ${bx + bw},${by + 4} V${H - B} Z" class="bar"/>` : ''}
+        <text x="${bx + bw / 2}" y="${by - 5}" class="lab" text-anchor="middle">${p.n}</text>
+        <text x="${bx + bw / 2}" y="${H - 6}" class="axis" text-anchor="middle">${i === perWeek.length - 1 ? 'This' : prettyDate(p.w).replace(' ', ' ')}</text>`; }).join('')}
+  </svg>`;
 }
 
 // ---------- History ----------
