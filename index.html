@@ -91,8 +91,8 @@
   .navrow { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-top: 16px; color: var(--lime); cursor: pointer; }
   /* Nav */
   nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-around; background: #171b17; border-top: 1px solid var(--line); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); z-index: 5; }
-  nav button { flex: 1; max-width: 110px; min-width: 0; background: none; color: var(--muted); padding: 8px 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; }
-  nav button svg { width: 24px; height: 24px; }
+  nav button { flex: 1; max-width: 96px; min-width: 0; background: none; color: var(--muted); padding: 8px 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; }
+  nav button svg { width: 22px; height: 22px; }
   nav button.on { color: var(--lime); background: var(--lime-soft); }
   .chart { width: 100%; height: auto; display: block; margin-top: 10px; overflow: visible; }
   .chart .grid { stroke: var(--line); stroke-width: 1; }
@@ -134,6 +134,18 @@
   .mdtable table { border-collapse: collapse; font-size: 13px; width: 100%; }
   .mdtable th, .mdtable td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
   .mdtable th { color: var(--muted); font-weight: 600; }
+  .chat { display: flex; flex-direction: column; gap: 10px; margin: 16px 0 12px; }
+  .bubble { max-width: 88%; padding: 10px 14px; border-radius: 16px; line-height: 1.45; }
+  .bubble.me { align-self: flex-end; background: var(--lime); color: var(--lime-ink); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+  .bubble.coach { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .bubble.coach .md { margin-top: 0; }
+  .bubble.coach .md > :first-child { margin-top: 0; }
+  .bubble.err { border-color: var(--danger); color: var(--danger); }
+  .starters { display: flex; flex-wrap: wrap; gap: 8px; }
+  .starters .chip { white-space: normal; text-align: left; }
+  .chatbox { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 12px; }
+  .chatbox textarea { flex: 1; min-width: 0; resize: none; }
+  .chatbox button { padding: 12px 16px; }
   .empty { text-align: center; color: var(--muted); padding: 32px 0; }
   .toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: .95; }
@@ -155,6 +167,7 @@
 <nav>
   <button data-tab="gym"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/></svg>Gym</button>
   <button data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</button>
+  <button data-tab="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Coach</button>
   <button data-tab="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>History</button>
   <button data-tab="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Plan</button>
   <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
@@ -352,7 +365,7 @@ let draft = null;       // the set being entered: {w, r, warm, rir, editIndex}
 
 function render() {
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  ({ gym: renderGym, progress: renderProgress, history: renderHistory, plan: renderPlan, settings: renderSettings })[tab]();
+  ({ gym: renderGym, progress: renderProgress, coach: renderCoach, history: renderHistory, plan: renderPlan, settings: renderSettings })[tab]();
 }
 
 function renderGym() {
@@ -563,7 +576,7 @@ function sessionText(s) {
   const lines = [`${prettyDay(s.date)} ${s.date}: ${s.dayName}${s.effort ? ` (effort ${s.effort}/10)` : ''}`];
   s.entries.forEach(e => {
     const x = ex(e.exId);
-    const sets = e.sets.map(st => x.type === 'cardio' ? `${st.w || '?'} min${st.r ? ' / ' + st.r : ''}` : `${st.w === '' ? '?' : st.w}kg x ${st.r === '' ? '?' : st.r}${st.warm ? ' (warm-up)' : ''}${st.rir !== '' && st.rir != null ? ` RIR ${st.rir}` : ''}`);
+    const sets = e.sets.map(st => x.type === 'cardio' ? `${st.r || '?'} min${st.w ? ' at level ' + st.w : ''}` : `${st.w === '' ? '?' : st.w}kg x ${st.r === '' ? '?' : st.r}${st.warm ? ' (warm-up)' : ''}${st.rir !== '' && st.rir != null ? ` RIR ${st.rir}` : ''}`);
     lines.push(`- ${x.name} [${x.muscle}]${e.swappedFrom ? ` (instead of ${ex(e.swappedFrom).name})` : ''}: ${sets.join(', ') || 'no sets'}`);
   });
   if (s.notes) lines.push(`Notes: ${s.notes}`);
@@ -645,7 +658,8 @@ async function aiAsk(prompt, opts = {}) {
   const key = aiKey();
   if (!key) throw new Error('Add your AI key in Settings first.');
   if (!navigator.onLine) throw new Error("You're offline. Try again when you have signal.");
-  const messages = [{ role: 'user', content: prompt }];
+  const messages = Array.isArray(prompt) ? prompt.slice() : [{ role: 'user', content: prompt }];
+  const sys = opts.system || COACH_BRIEF;
   const tools = opts.search ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: opts.search }] : undefined;
   let out = '', usage = { in: 0, out: 0, searches: 0 };
   for (let turn = 0; turn < 4; turn++) {
@@ -655,7 +669,7 @@ async function aiAsk(prompt, opts = {}) {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21',
           'anthropic-dangerous-direct-browser-access': 'true' },
-        body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, system: COACH_BRIEF, messages, ...(tools ? { tools } : {}) })
+        body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, system: opts.cache ? [{ type: 'text', text: sys, cache_control: { type: 'ephemeral' } }] : sys, messages, ...(tools ? { tools } : {}) })
       });
     } catch (e) { throw new Error("Couldn't reach the AI. Check your signal and try again."); }
     let body = null; try { body = await res.json(); } catch (e) {}
@@ -668,7 +682,7 @@ async function aiAsk(prompt, opts = {}) {
       throw new Error('The AI said: ' + (msg || 'error ' + res.status));
     }
     const u = body.usage || {};
-    usage.in += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    usage.in += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.05;
     usage.out += u.output_tokens || 0;
     usage.searches += (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
     out += (body.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
@@ -739,6 +753,58 @@ function wireAiCard(id, promptFn, store, opts) {
   });
 }
 function alertBox(msg) { sheet(`<h2>No report this time</h2><p>${esc(msg)}</p><button class="primary big" data-x>OK</button>`, el => { $('[data-x]', el).onclick = closeSheet; }); }
+
+// ---------- Coach chat ----------
+let chatBusy = false;
+function coachContext() {
+  const all = finishedSessions();
+  const since = new Date(); since.setDate(since.getDate() - 35);
+  const recent = all.filter(s => s.date >= dstr(since)).reverse();
+  const weeks = [...new Set(recent.map(s => weekOf(s.date)))];
+  const reviews = data.reviews || {};
+  const lastRevWk = Object.keys(reviews).sort().pop();
+  return `${COACH_BRIEF}
+
+You are now chatting with Jonny in the app's Coach tab. Answer his questions about his training, programme structure, exercises and progress. Keep answers short and practical unless he asks for detail. Use web search when a question needs evidence, and name sources briefly. Today is ${prettyDay(todayStr())} ${todayStr()}.
+
+${planText()}
+
+His logged sessions from the last 5 weeks (${all.length} sessions logged in total):
+${weeks.map(w => `Week starting ${prettyDate(w)}:\n` + recent.filter(s => weekOf(s.date) === w).map(sessionText).join('\n\n')).join('\n\n') || 'None yet.'}
+${lastRevWk ? `\nHis latest weekly review (week of ${prettyDate(lastRevWk)}):\n${reviews[lastRevWk].text.slice(0, 4000)}` : ''}`;
+}
+
+function renderCoach() {
+  data.chat = data.chat || [];
+  const msgs = data.chat;
+  const starters = ['Is my weekly volume right for my goals?', 'How should I progress my weighted dips?', 'Is my split well balanced?', 'What would you change about Upper A?'];
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:16px"><h1 class="grow">Coach<span class="dot">.</span></h1>${msgs.length ? '<button class="link" id="chatClear">New chat</button>' : ''}</div>
+    <div class="muted small">Ask anything about your training. The coach can see your plan and the last 5 weeks of workouts.</div>
+    ${!aiKey() ? `<div class="card"><p>Add your AI key in <b>Settings</b> to use the coach.</p></div>` : ''}
+    <div class="chat">
+      ${msgs.length ? '' : `<div class="starters">${starters.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
+      ${msgs.map(m => m.role === 'user' ? `<div class="bubble me">${esc(m.text)}</div>`
+        : `<div class="bubble coach${m.error ? ' err' : ''}"><div class="md">${m.error ? esc(m.text) : md(m.text)}</div>${m.cost != null ? `<div class="muted tiny" style="margin-top:6px">about $${m.cost.toFixed(2)}</div>` : ''}</div>`).join('')}
+      ${chatBusy ? `<div class="bubble coach"><div class="ai-wait" style="margin:0"><span class="pulse"></span>Thinking…</div></div>` : ''}
+    </div>
+    <div class="chatbox"><textarea id="chatIn" rows="2" placeholder="Ask your coach…" ${chatBusy || !aiKey() ? 'disabled' : ''}></textarea>
+      <button class="primary" id="chatSend" ${chatBusy || !aiKey() ? 'disabled' : ''}>Send</button></div>`;
+  const send = async text => {
+    text = text.trim(); if (!text || chatBusy) return;
+    msgs.push({ role: 'user', text }); chatBusy = true; save(); render(); window.scrollTo(0, document.body.scrollHeight);
+    try {
+      const history = msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text }));
+      while (history.length && history[0].role !== 'user') history.shift();
+      const r = await aiAsk(history, { search: 3, system: coachContext(), cache: true });
+      msgs.push({ role: 'assistant', text: r.text, cost: r.cost });
+    } catch (e) { msgs.push({ role: 'assistant', text: e.message, error: true }); }
+    chatBusy = false; save(); if (tab === 'coach') { render(); window.scrollTo(0, document.body.scrollHeight); }
+  };
+  $$('[data-q]').forEach(b => b.onclick = () => send(b.dataset.q));
+  if ($('#chatSend')) $('#chatSend').onclick = () => send($('#chatIn').value);
+  if ($('#chatClear')) $('#chatClear').onclick = () => { if (confirm('Start a new chat? This one will be cleared.')) { data.chat = []; save(); render(); } };
+}
 
 // ---------- Bottom sheets ----------
 function sheet(html, wire) {
