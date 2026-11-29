@@ -667,14 +667,15 @@ async function aiAsk(prompt, opts = {}) {
   if (!navigator.onLine) throw new Error("You're offline. Try again when you have signal.");
   const messages = Array.isArray(prompt) ? prompt.slice() : [{ role: 'user', content: prompt }];
   const sys = opts.system || COACH_BRIEF;
-  const tools = opts.search ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: opts.search }] : undefined;
+  let tools = opts.search ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: opts.search }] : undefined;
+  let version = '2026-10-21', retried = {};
   let out = '', usage = { in: 0, out: 0, searches: 0 };
-  for (let turn = 0; turn < 4; turn++) {
+  for (let turn = 0; turn < 6; turn++) {
     let res;
     try {
       res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21',
+        headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': version,
           'anthropic-dangerous-direct-browser-access': 'true' },
         body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, system: opts.cache ? [{ type: 'text', text: sys, cache_control: { type: 'ephemeral' } }] : sys, messages, ...(tools ? { tools } : {}) })
       });
@@ -682,11 +683,15 @@ async function aiAsk(prompt, opts = {}) {
     let body = null; try { body = await res.json(); } catch (e) {}
     if (!res.ok) {
       const msg = body && body.error && body.error.message || '';
-      if (res.status === 401) throw new Error("The AI key wasn't accepted. Check it in Settings.");
-      if (res.status === 402 || /credit|billing/i.test(msg)) throw new Error('Your AI account is out of credit. Top up at console.anthropic.com.');
-      if (res.status === 429) throw new Error('Too many requests just now. Wait a minute and try again.');
-      if (res.status >= 500) throw new Error('The AI is busy right now. Try again in a minute.');
-      throw new Error('The AI said: ' + (msg || 'error ' + res.status));
+      const detail = `\n\n(Details for Claude: ${res.status} ${body && body.error && body.error.type || ''} ${msg})`.slice(0, 400);
+      // Fall back quietly where we can: an older API version, or no web search if it isn't switched on for the account
+      if (res.status === 400 && /anthropic-version/i.test(msg) && !retried.version) { retried.version = true; version = '2023-06-01'; turn--; continue; }
+      if ((res.status === 400 || res.status === 403) && tools && /web.?search|tool/i.test(msg) && !retried.tools) { retried.tools = true; tools = undefined; turn--; continue; }
+      if (res.status === 401) throw new Error("The AI key wasn't accepted. Check it in Settings (it should start sk-ant-)." + detail);
+      if (res.status === 402 || /credit|billing|balance/i.test(msg)) throw new Error('Your AI account has no credit. Add some under Billing at console.anthropic.com.' + detail);
+      if (res.status === 429) throw new Error('Too many requests just now. Wait a minute and try again.' + detail);
+      if (res.status >= 500) throw new Error('The AI is busy right now. Try again in a minute.' + detail);
+      throw new Error('The AI said no.' + detail);
     }
     const u = body.usage || {};
     usage.in += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.05;
@@ -750,7 +755,7 @@ function wireAiCard(id, promptFn, store, opts) {
   $$(`[data-ai-go="${id}"]`).forEach(b => b.onclick = async () => {
     aiBusy[id] = true; render();
     try { store(await aiAsk(promptFn(), opts)); save(); toast('Report ready'); }
-    catch (e) { toast(e.message); alertBox(e.message); }
+    catch (e) { alertBox(e.message); }
     finally { delete aiBusy[id]; render(); }
   });
   $$(`[data-ai-copy="${id}"]`).forEach(b => b.onclick = async () => {
@@ -759,7 +764,7 @@ function wireAiCard(id, promptFn, store, opts) {
     catch (e) { sheet(`<h2>Copy this</h2><p class="muted small">Select all and copy, then paste into Claude or ChatGPT.</p><textarea rows="10" readonly>${esc(text)}</textarea>`); }
   });
 }
-function alertBox(msg) { sheet(`<h2>No report this time</h2><p>${esc(msg)}</p><button class="primary big" data-x>OK</button>`, el => { $('[data-x]', el).onclick = closeSheet; }); }
+function alertBox(msg) { sheet(`<h2>No report this time</h2><p style="white-space:pre-wrap">${esc(msg)}</p><button class="primary big" data-x>OK</button>`, el => { $('[data-x]', el).onclick = closeSheet; }); }
 
 // ---------- Coach chat ----------
 let chatBusy = false;
