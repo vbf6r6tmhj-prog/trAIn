@@ -155,6 +155,12 @@
   .sesscard h2 { margin: 0; }
   .bestrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 15px; }
   .bestrow .lime { color: var(--lime); }
+  body.setup nav { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tpl { cursor: pointer; }
+  .dayname { font-weight: 700; font-size: 18px; margin-bottom: 6px; }
+  .suex { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .suex .icon { width: 32px; height: 32px; font-size: 14px; }
   .exsum { margin-top: 6px; line-height: 1.5; }
   .excard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 10px 0; }
   .excard.open { border-color: #4b5a37; background: linear-gradient(180deg, #232b1f, #1b1f1b); }
@@ -208,6 +214,31 @@ const KEY = 'train-data-v2';
 const OLD_KEY = 'train-data-v1';
 const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Core', 'Cardio', 'Other'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// More common exercises, added to every phone's library if missing
+const EXTRA_EXERCISES = [
+  ['Incline machine press', 'Chest'], ['Smith machine bench press', 'Chest'], ['Push-ups', 'Chest'], ['Dips', 'Chest'],
+  ['Deadlift', 'Back'], ['Chin-ups', 'Back'], ['Assisted pull-up', 'Back'], ['Seated cable row', 'Back'], ['Chest-supported row', 'Back'],
+  ['T-bar row', 'Back'], ['Straight-arm pulldown', 'Back'], ['Back extension', 'Back'], ['Shrugs', 'Back'],
+  ['Arnold press', 'Shoulders'], ['Front raise', 'Shoulders'], ['Face pull', 'Shoulders'], ['Rear delt machine', 'Shoulders'],
+  ['Barbell curl', 'Biceps'], ['Dumbbell curl', 'Biceps'], ['Cable curl', 'Biceps'], ['Machine preacher curl', 'Biceps'], ['Concentration curl', 'Biceps'],
+  ['Skull crushers', 'Triceps'], ['Close-grip bench press', 'Triceps'], ['Overhead dumbbell extension', 'Triceps'], ['Tricep kickback', 'Triceps'],
+  ['Hack squat', 'Quads'], ['Front squat', 'Quads'], ['Goblet squat', 'Quads'], ['Smith machine squat', 'Quads'], ['Bulgarian split squat', 'Quads'], ['Walking lunges', 'Quads'],
+  ['Lying leg curl', 'Hamstrings'], ['Seated leg curl', 'Hamstrings'], ['Nordic curl', 'Hamstrings'],
+  ['Hip thrust', 'Glutes'], ['Glute bridge', 'Glutes'], ['Cable glute kickback', 'Glutes'],
+  ['Standing calf raise', 'Calves'], ['Seated calf raise', 'Calves'], ['Leg press calf raise', 'Calves'],
+  ['Cable crunch', 'Core'], ['Hanging leg raise', 'Core'], ['Ab wheel rollout', 'Core'],
+  ['Treadmill', 'Cardio'], ['Exercise bike', 'Cardio'], ['Rowing machine', 'Cardio'], ['Cross trainer', 'Cardio'], ['Stair climber', 'Cardio'],
+];
+function addLibrary(d) {
+  EXTRA_EXERCISES.forEach(([name, muscle]) => { if (!exByName(d, name, false)) d.exercises.push({ id: uid(), name, muscle, type: muscle === 'Cardio' ? 'cardio' : 'weight' }); });
+  return d;
+}
+// The person using the app, for the AI coach. Phones from before setup existed belong to Jonny.
+const FIRST_PROFILE = { name: 'Jonny',
+  goals: 'Upper-body muscle and strength while losing fat. Legs are a lower priority but should still get adequate training. Weighted dips are a favourite exercise.',
+  notes: 'History of rotator-cuff and lower-back trouble: bear this in mind when suggesting exercises or loads.' };
+const who = () => (data.profile && data.profile.name) || 'the lifter';
 
 // ---------- Helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -267,9 +298,10 @@ let data = load();
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d && d.version === 2) return upgradePlan(d);
+    if (d && d.version === 2) { const u = addLibrary(upgradePlan(d)); if (!u.profile && !u.needsSetup) u.profile = { ...FIRST_PROFILE }; return u; }
   } catch (e) {}
-  const d = seed();
+  const d = addLibrary(seed());
+  d.needsSetup = true; d.profile = null;
   // Bring across anything logged in the first version of the app
   try {
     const old = JSON.parse(localStorage.getItem(OLD_KEY));
@@ -453,12 +485,127 @@ function gymStatsHtml() {
   </div>`;
 }
 
+// ---------- First-time setup ----------
+const T = (name, sets, reps) => [name, sets, reps];
+const DAYS_UPPER_A = ['Upper A', [T('Flat barbell bench press', 3, '6-10'), T('Seated cable row', 3, '8-12'), T('Seated dumbbell shoulder press', 2, '8-12'), T('Machine lat pulldown', 3, '8-12'), T('Dumbbell curl', 2, '10-15'), T('Tricep pushdown (rope)', 2, '10-15')]];
+const DAYS_LOWER_A = ['Lower A', [T('Squat', 3, '6-10'), T('Romanian deadlift', 3, '8-10'), T('Leg extension', 2, '10-15'), T('Lying leg curl', 2, '10-15'), T('Standing calf raise', 3, '10-15')]];
+const DAYS_UPPER_B = ['Upper B', [T('Incline dumbbell press', 3, '8-12'), T('Pull-ups', 3, '6-10'), T('Chest-supported row', 3, '8-12'), T('Dumbbell lateral raise', 3, '12-20'), T('Standing hammer curl', 2, '10-15'), T('Overhead cable extension (rope)', 2, '10-15')]];
+const DAYS_LOWER_B = ['Lower B', [T('Leg press', 3, '10-15'), T('Hip thrust', 3, '8-12'), T('Bulgarian split squat', 2, '8-12'), T('Seated leg curl', 3, '10-15'), T('Seated calf raise', 3, '12-20')]];
+const DAYS_PUSH = ['Push', [T('Flat barbell bench press', 3, '6-10'), T('Incline dumbbell press', 3, '8-12'), T('Seated dumbbell shoulder press', 2, '8-12'), T('Cable lateral raise', 3, '12-20'), T('Tricep pushdown (rope)', 2, '10-15'), T('Overhead cable extension (rope)', 2, '10-15')]];
+const DAYS_PULL = ['Pull', [T('Pull-ups', 3, '6-10'), T('Seated cable row', 3, '8-12'), T('Machine lat pulldown', 2, '8-12'), T('Face pull', 2, '12-20'), T('EZ-bar curl', 2, '8-12'), T('Standing hammer curl', 2, '10-15')]];
+const DAYS_LEGS = ['Legs', [T('Squat', 3, '6-10'), T('Romanian deadlift', 3, '8-10'), T('Leg press', 2, '10-15'), T('Leg extension', 2, '10-15'), T('Lying leg curl', 2, '10-15'), T('Standing calf raise', 3, '10-15')]];
+const TEMPLATES = [
+  { id: 'fb', name: 'Full body', fits: [2, 3], about: 'Your whole body every session. Best for 2 or 3 days a week.', days: [
+    ['Full body A', [T('Squat', 3, '6-10'), T('Flat barbell bench press', 3, '6-10'), T('Seated cable row', 3, '8-12'), T('Seated dumbbell shoulder press', 2, '8-12'), T('Lying leg curl', 2, '10-15'), T('Dumbbell curl', 2, '10-15')]],
+    ['Full body B', [T('Romanian deadlift', 3, '8-10'), T('Incline dumbbell press', 3, '8-12'), T('Machine lat pulldown', 3, '8-12'), T('Leg press', 2, '10-15'), T('Dumbbell lateral raise', 2, '12-20'), T('Tricep pushdown (rope)', 2, '10-15')]]] },
+  { id: 'ppl', name: 'Push / Pull / Legs', fits: [3, 6], about: 'Pushing muscles, then pulling muscles, then legs. Once a week on 3 days, twice on 6.', days: [DAYS_PUSH, DAYS_PULL, DAYS_LEGS] },
+  { id: 'ul', name: 'Upper / Lower', fits: [4], about: 'Upper body and lower body on alternate days, each twice a week.', days: [DAYS_UPPER_A, DAYS_LOWER_A, DAYS_UPPER_B, DAYS_LOWER_B] },
+  { id: 'ulppl', name: 'Upper / Lower + Push / Pull / Legs', fits: [5], about: 'Two upper/lower days, then push, pull and legs. Each muscle about twice a week.', days: [['Upper', DAYS_UPPER_A[1]], ['Lower', DAYS_LOWER_A[1]], DAYS_PUSH, DAYS_PULL, DAYS_LEGS] },
+  { id: 'bro', name: 'Body-part split', fits: [5], about: 'One or two muscle groups a day, each trained once a week.', days: [
+    ['Chest', [T('Flat barbell bench press', 3, '6-10'), T('Incline dumbbell press', 3, '8-12'), T('Machine chest press', 2, '8-12'), T('Cable fly', 3, '12-15')]],
+    ['Back', [T('Pull-ups', 3, '6-10'), T('Seated cable row', 3, '8-12'), T('Machine lat pulldown', 3, '8-12'), T('Straight-arm pulldown', 2, '12-15')]],
+    ['Shoulders', [T('Seated dumbbell shoulder press', 3, '8-12'), T('Dumbbell lateral raise', 3, '12-20'), T('Cable lateral raise', 2, '12-20'), T('Face pull', 3, '12-20')]],
+    ['Arms', [T('EZ-bar curl', 3, '8-12'), T('Skull crushers', 3, '8-12'), T('Standing hammer curl', 2, '10-15'), T('Tricep pushdown (rope)', 2, '10-15'), T('Incline seated dumbbell curl', 2, '10-15')]],
+    DAYS_LEGS] },
+];
+let setup = null;   // the setup being filled in
+function renderSetup() {
+  if (!setup) { const pr = data.profile || {}; setup = { step: 1, name: pr.name || '', goals: [], focus: 'Balanced', notes: pr.notes || '', freeGoals: pr.goals || '', perWeek: null, tpl: null, days: null }; }
+  const st = setup, again = !!data.profile;
+  const GOALS = ['Build muscle', 'Get stronger', 'Lose fat', 'Keep fit'];
+  let html = '';
+  if (st.step === 1) html = `
+    <div class="eyebrow" style="margin-top:20px">Step 1 of 3</div>
+    <h1>${again ? 'Set up a new plan' : 'Welcome to trAIn'}<span class="dot">.</span></h1>
+    <p class="muted">${again ? 'Your history stays as it is. This just builds a new set of sessions.' : 'A gym log that remembers last time and coaches you. Let’s set it up. It takes a minute.'}</p>
+    <div class="card">
+      <label class="field" style="margin-top:0">Your first name</label><input id="suName" value="${esc(st.name)}" autocomplete="given-name">
+      <label class="field">What are you training for? Pick any.</label>
+      <div class="chips">${GOALS.map(g => `<button class="chip ${st.goals.includes(g) ? 'on' : ''}" data-goal="${g}">${g}</button>`).join('')}</div>
+      <label class="field">Priority</label>
+      <div class="chips">${['Balanced', 'Upper body first', 'Lower body first'].map(f => `<button class="chip ${st.focus === f ? 'on' : ''}" data-focus="${f}">${f}</button>`).join('')}</div>
+      <label class="field">Injuries or anything the coach should know <span class="muted">(optional)</span></label>
+      <textarea id="suNotes" rows="2" placeholder="e.g. dodgy left shoulder, no barbell at my gym">${esc(st.notes)}</textarea>
+      <label class="field">Units</label>
+      <select id="suUnit"><option value="kg" ${data.unit === 'kg' ? 'selected' : ''}>Kilograms (kg)</option><option value="lb" ${data.unit === 'lb' ? 'selected' : ''}>Pounds (lb)</option></select>
+    </div>
+    <button class="primary big" id="suNext">Next</button>
+    ${again ? `<button class="outline big" id="suCancel" style="margin-top:10px">Cancel</button>` : `<div class="center" style="margin:16px 0"><button class="link" id="suRestore">Moving phones? Restore a backup instead</button><input type="file" id="suFile" accept=".json,application/json" hidden></div>`}`;
+  if (st.step === 2) {
+    const fit = TEMPLATES.filter(t => !st.perWeek || t.fits.includes(st.perWeek)), other = TEMPLATES.filter(t => !fit.includes(t));
+    const card = t => `<div class="card tpl" data-tpl="${t.id}"><div class="row"><h3 class="grow">${esc(t.name)}</h3><span class="muted chev">›</span></div>
+      <div class="muted small">${esc(t.about)}</div><div class="muted tiny" style="margin-top:6px">${t.days.map(d => esc(d[0])).join(' · ')}</div></div>`;
+    html = `
+    <div class="row" style="margin-top:12px"><button class="icon" id="suBack" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">Step 2 of 3</div><h2>Your week</h2></div></div>
+    <label class="field">How many days a week can you train?</label>
+    <div class="chips">${[2, 3, 4, 5, 6].map(n => `<button class="chip ${st.perWeek === n ? 'on' : ''}" data-days="${n}">${n} days</button>`).join('')}</div>
+    ${st.perWeek ? `<label class="field" style="margin-top:18px">Pick a split to start from. You can change every exercise next.</label>
+      ${fit.map(card).join('')}
+      <div class="card tpl" data-tpl="own"><div class="row"><h3 class="grow">Build my own</h3><span class="muted chev">›</span></div><div class="muted small">${st.perWeek} empty days. Add your own exercises.</div></div>
+      ${other.length ? `<details style="margin:10px 0 20px"><summary class="muted small">Other splits</summary>${other.map(card).join('')}</details>` : ''}` : ''}`;
+  }
+  if (st.step === 3) html = `
+    <div class="row" style="margin-top:12px"><button class="icon" id="suBack" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">Step 3 of 3</div><h2>Your sessions</h2></div></div>
+    <p class="muted small">Rename a session, remove exercises with ✕, or add your own. You can change all of this later on the Plan tab.</p>
+    ${st.days.map((d, di) => `<div class="card">
+      <input class="dayname" data-dn="${di}" value="${esc(d.name)}">
+      ${d.items.map((it, ii) => `<div class="row suex"><div class="grow">${esc(ex(it.exId).name)} <span class="muted small">${it.sets} × ${esc(it.reps)}</span></div><button class="icon" data-rm="${di}:${ii}" aria-label="Remove">✕</button></div>`).join('') || '<div class="muted small" style="margin:8px 0">No exercises yet.</div>'}
+      <button class="link" data-add="${di}">+ Add an exercise</button></div>`).join('')}
+    <button class="primary big" id="suDone">Start training</button>
+    <p class="muted tiny center" style="margin:12px 0 24px">The AI coach is optional. To use it, add your own AI key later in Settings.</p>`;
+  $('#app').innerHTML = html; window.scrollTo(0, 0);
+
+  if (st.step === 1) {
+    $$('[data-goal]').forEach(b => b.onclick = () => { const g = b.dataset.goal; st.goals = st.goals.includes(g) ? st.goals.filter(x => x !== g) : [...st.goals, g]; keep(); render(); });
+    $$('[data-focus]').forEach(b => b.onclick = () => { st.focus = b.dataset.focus; keep(); render(); });
+    $('#suNext').onclick = () => { keep(); if (!st.name.trim()) return toast('Add your first name'); st.step = 2; render(); };
+    if ($('#suCancel')) $('#suCancel').onclick = () => { setup = null; data.needsSetup = false; save(); render(); };
+    if ($('#suRestore')) { $('#suRestore').onclick = () => $('#suFile').click();
+      $('#suFile').onchange = async e => { const f = e.target.files[0]; if (!f) return;
+        try { const d = JSON.parse(await f.text()); if (!(d && d.version === 2 && Array.isArray(d.sessions))) throw 0;
+          data = addLibrary(d); if (!data.profile) data.profile = { ...FIRST_PROFILE }; data.needsSetup = false; setup = null; save(); toast('Backup restored'); render();
+        } catch (err) { toast("That file doesn't look like a trAIn backup"); } }; }
+  }
+  function keep() { if ($('#suName')) { st.name = $('#suName').value; st.notes = $('#suNotes').value; data.unit = $('#suUnit').value; } }
+  if (st.step === 2) {
+    $('#suBack').onclick = () => { st.step = 1; render(); };
+    $$('[data-days]').forEach(b => b.onclick = () => { st.perWeek = +b.dataset.days; render(); });
+    $$('[data-tpl]').forEach(c => c.onclick = () => {
+      const t = TEMPLATES.find(x => x.id === c.dataset.tpl); st.tpl = t ? t.id : 'own';
+      st.days = t ? t.days.map(([name, items]) => ({ name, items: items.map(([n, sets, reps]) => ({ exId: exByName(data, n, false).id, sets, reps })) }))
+        : Array.from({ length: st.perWeek }, (_, i) => ({ name: 'Day ' + (i + 1), items: [] }));
+      st.step = 3; render();
+    });
+  }
+  if (st.step === 3) {
+    $('#suBack').onclick = () => { st.step = 2; render(); };
+    $$('[data-dn]').forEach(i => i.oninput = () => { st.days[+i.dataset.dn].name = i.value; });
+    $$('[data-rm]').forEach(b => b.onclick = () => { const [di, ii] = b.dataset.rm.split(':').map(Number); st.days[di].items.splice(ii, 1); render(); });
+    $$('[data-add]').forEach(b => b.onclick = () => openPicker('Add an exercise', id => { const x = ex(id); st.days[+b.dataset.add].items.push({ exId: id, sets: x.type === 'cardio' ? 1 : 3, reps: x.type === 'cardio' ? '20 min' : '8-12' }); render(); }));
+    $('#suDone').onclick = () => {
+      const days = st.days.filter(d => d.name.trim());
+      if (!days.length) return toast('Add at least one session');
+      const t = TEMPLATES.find(x => x.id === st.tpl);
+      const plan = { id: uid(), name: (t ? t.name : 'My plan') + ` (${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })})`, created: todayStr(),
+        days: days.map(d => ({ id: uid(), name: d.name.trim(), blurb: '', weekday: -1, items: d.items })) };
+      if (!again && !data.sessions.length) data.plans = [plan]; else data.plans.push(plan);
+      data.activePlanId = plan.id;
+      data.weekTarget = st.perWeek && st.perWeek !== plan.days.length ? st.perWeek : null;
+      const focus = st.focus === 'Balanced' ? '' : ` ${st.focus}.`;
+      data.profile = { name: st.name.trim(), goals: (st.goals.length ? st.goals.join(', ') + '.' : (data.profile && data.profile.goals) || 'Build muscle and strength.') + focus, notes: st.notes.trim() };
+      data.needsSetup = false; setup = null; tab = 'gym'; save(); render(); toast("You're all set");
+    };
+  }
+}
+
 // ---------- Rendering ----------
 let tab = 'gym';
 let editingId = null;   // a finished session opened from History
 let draft = null;       // the set being entered: {w, r, warm, rir, editIndex}
 
 function render() {
+  document.body.classList.toggle('setup', !!data.needsSetup);
+  if (data.needsSetup) return renderSetup();
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   ({ gym: renderGym, progress: renderProgress, coach: renderCoach, history: renderHistory, plan: renderPlan, settings: renderSettings })[tab]();
 }
@@ -638,17 +785,20 @@ const AI_MODEL = 'claude-opus-5-5';
 const aiKey = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch (e) { return ''; } };
 const aiBusy = {};   // id -> true while a report is being written
 
-const COACH_BRIEF = `You are the coach inside trAIn, a gym log app used by one person, Jonny (UK, uses kg).
-Goals: upper-body muscle and strength while losing fat. Legs are a lower priority but should still get adequate training. Weighted dips are a favourite exercise.
-History of rotator-cuff and lower-back trouble: bear this in mind when suggesting exercises or loads.
+function coachBrief() {
+  const pr = data.profile || {};
+  return `You are the coach inside trAIn, a gym log app used by one person, ${who()} (uses ${data.unit}).
+Goals: ${pr.goals || 'build muscle and strength'}
+${pr.notes ? `Injuries and other notes: ${pr.notes}` : 'No injuries or limitations recorded.'}
 Rules:
 - Base everything on the logged numbers. Never assume effort, closeness to failure, warm-ups, technique, recovery, or that two machines are equivalent. If something matters and isn't logged, say it's unknown and ask about it.
-- Sets marked (warm-up) are warm-ups; all other sets are working sets. An "effort x/10" is Jonny's own rating of the whole session, if given.
+- Sets marked (warm-up) are warm-ups; all other sets are working sets. An "effort x/10" is ${who()}'s own rating of the whole session, if given.
 - Exercise names and muscle groups come from the app. Each exercise is counted towards one main muscle only.
-- Give objective, stand-alone coaching, not just comparisons with past weeks. Judge the training against current evidence on muscle growth (hypertrophy) and strength: exercise selection and order, sets per muscle per session and per week, rep ranges and load, progressive overload, frequency per muscle, balance (for example push versus pull, front versus rear delts), and joint-friendliness given the shoulder and lower-back history.
+- Give objective, stand-alone coaching, not just comparisons with past weeks. Judge the training against current evidence on muscle growth (hypertrophy) and strength: exercise selection and order, sets per muscle per session and per week, rep ranges and load, progressive overload, frequency per muscle, balance (for example push versus pull, front versus rear delts), and joint-friendliness given any injuries noted above.
 - Ground advice in the evidence (research reviews and well-regarded evidence-based coaches). If you have web search, use it when it's worth it. Name a source briefly in plain words when it helps, for example "a 2017 review of training volume". If the evidence is mixed or thin, say so rather than overstating it.
 - Write in plain, friendly UK English. Be direct and specific. No waffle, no motivational filler.
 - Use short markdown: "##" headings, "-" bullet points, **bold**, and simple "|" tables only.`;
+}
 
 function planText() {
   const p = activePlan();
@@ -660,7 +810,7 @@ function sessionText(s) {
   const lines = [`${prettyDay(s.date)} ${s.date}: ${s.dayName}${s.effort ? ` (effort ${s.effort}/10)` : ''}`];
   s.entries.forEach(e => {
     const x = ex(e.exId);
-    const sets = e.sets.map(st => x.type === 'cardio' ? `${st.r || '?'} min${st.w ? ' at level ' + st.w : ''}` : `${st.w === '' ? '?' : st.w}kg x ${st.r === '' ? '?' : st.r}${st.warm ? ' (warm-up)' : ''}${st.rir !== '' && st.rir != null ? ` RIR ${st.rir}` : ''}`);
+    const sets = e.sets.map(st => x.type === 'cardio' ? `${st.r || '?'} min${st.w ? ' at level ' + st.w : ''}` : `${st.w === '' ? '?' : st.w}${data.unit} x ${st.r === '' ? '?' : st.r}${st.warm ? ' (warm-up)' : ''}${st.rir !== '' && st.rir != null ? ` RIR ${st.rir}` : ''}`);
     lines.push(`- ${x.name} [${x.muscle}]${e.swappedFrom ? ` (instead of ${ex(e.swappedFrom).name})` : ''}: ${sets.join(', ') || 'no sets'}`);
   });
   if (s.notes) lines.push(`Notes: ${s.notes}`);
@@ -676,7 +826,7 @@ function trendText() {
   const tr = upperTrend(), bests = recentBests(28, 5);
   return `Worked out by the app from the log:
 - Upper-body strength (average change in estimated 1-rep max per exercise) over the last 4 weeks: ${tr ? `${tr.pct >= 0 ? '+' : ''}${tr.pct.toFixed(1)}% across ${tr.n} exercises since ${prettyDate(tr.from)}` : 'not enough history'}
-- New personal bests in the last 4 weeks: ${bests.length ? bests.map(b => `${ex(b.exId).name} ${b.top.w}kg x ${b.top.r} (${prettyDate(b.date)})`).join('; ') : 'none'}`;
+- New personal bests in the last 4 weeks: ${bests.length ? bests.map(b => `${ex(b.exId).name} ${b.top.w}${data.unit} x ${b.top.r} (${prettyDate(b.date)})`).join('; ') : 'none'}`;
 }
 function sessionPrompt(s) {
   const all = finishedSessions();
@@ -697,13 +847,13 @@ ${prevs.length ? prevs.map(sessionText).join('\n\n') : 'None logged.'}
 
 ${trendText()}
 
-Write a short, high-level report on the ${s.dayName} session on ${prettyDay(s.date)}. Jonny wants the big picture, not detail.
+Write a short, high-level report on the ${s.dayName} session on ${prettyDay(s.date)}. ${who()} wants the big picture, not detail.
 Before writing, use web search (once or twice) to check the current hypertrophy evidence on the most important question this session raises, for example sets per muscle, rep ranges, exercise choice or progression.
-Start with exactly one line "Score: N/10" (a whole number), judging the session against that evidence for Jonny's goals and against Jonny's recent sessions of this type.
+Start with exactly one line "Score: N/10" (a whole number), judging the session against that evidence for ${who()}'s goals and against ${who()}'s recent sessions of this type.
 Then 3 to 5 one-line "-" bullets covering only what matters most: how it went overall, the progress trend across the recent ${s.dayName} sessions (not just last time), and at least one objective point from the evidence, naming the source briefly in plain words.
 Then one line starting "**Next time:**" with 1 to 3 short targets (weights and reps).
 Under 120 words in total. No headings, no tables, no exercise-by-exercise breakdown.
-Finally, after everything else, add a block the app reads (it isn't shown to Jonny and doesn't count towards the word limit): a line "TARGETS", then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is what to aim for next time, for example "82.5kg x 8, 8, 7" or "same weight, add 1 rep per set" or "20 min at level 8".`;
+Finally, after everything else, add a block the app reads (it isn't shown to ${who()} and doesn't count towards the word limit): a line "TARGETS", then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is what to aim for next time, for example "82.5kg x 8, 8, 7" or "same weight, add 1 rep per set" or "20 min at level 8".`;
 }
 
 function weekPrompt(wk) {
@@ -729,10 +879,10 @@ ${trendText()}
 
 ${weightText()}
 ${lastReview ? `\nLast week's review said (for continuity):\n${lastReview.text.slice(0, 3000)}\n` : ''}
-Write a short, high-level weekly review for the week starting ${prettyDate(wk)}. Jonny wants the big picture, not detail.
+Write a short, high-level weekly review for the week starting ${prettyDate(wk)}. ${who()} wants the big picture, not detail.
 Before writing, use web search (once or twice) to check the current hypertrophy evidence on the most important question this week raises, for example weekly sets per muscle or training frequency.
 Start with exactly one line "Score: N/10" (a whole number) for the week overall.
-Then 4 to 6 one-line "-" bullets: sessions done versus target, whether the balance of weekly sets across muscles fits the evidence (name the source briefly) and Jonny's goals, the progression trend over the last few weeks, the body-weight trend if logged, and the single biggest win or watch-out.
+Then 4 to 6 one-line "-" bullets: sessions done versus target, whether the balance of weekly sets across muscles fits the evidence (name the source briefly) and ${who()}'s goals, the progression trend over the last few weeks, the body-weight trend if logged, and the single biggest win or watch-out.
 Then one line starting "**Next week:**" with 2 to 3 short, specific changes or targets.
 Under 200 words in total. No headings, no tables, no exercise-by-exercise breakdown.`;
 }
@@ -744,7 +894,7 @@ async function aiAsk(prompt, opts = {}) {
   if (!key) throw new Error('Add your AI key in Settings first.');
   if (!navigator.onLine) throw new Error("You're offline. Try again when you have signal.");
   const messages = Array.isArray(prompt) ? prompt.slice() : [{ role: 'user', content: prompt }];
-  const sys = opts.system || COACH_BRIEF;
+  const sys = opts.system || coachBrief();
   let tools = opts.search ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: opts.search }] : undefined;
   let version = '2026-10-21', retried = {}, thinkingDisplay = true;
   let out = '', usage = { in: 0, out: 0, searches: 0 };
@@ -914,7 +1064,7 @@ function wireAiCard(id, promptFn, store, opts) {
   });
   $$(`[data-ai-ask="${id}"]`).forEach(b => b.onclick = () => { const r = allReports().find(x => x.key === id || x.key === 's-' + id); if (r) askAbout(r); });
   $$(`[data-ai-copy="${id}"]`).forEach(b => b.onclick = async () => {
-    const text = COACH_BRIEF + '\n\n' + promptFn();
+    const text = coachBrief() + '\n\n' + promptFn();
     try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into Claude or ChatGPT'); }
     catch (e) { sheet(`<h2>Copy this</h2><p class="muted small">Select all and copy, then paste into Claude or ChatGPT.</p><textarea rows="10" readonly>${esc(text)}</textarea>`); }
   });
@@ -941,10 +1091,10 @@ function coachContext() {
   const weekly = reps.filter(r => r.kind === 'Weekly review').slice(0, 2);
   const sess = reps.filter(r => r.kind === 'Session report').slice(0, 5);
   const about = data.chatAbout;
-  return `${COACH_BRIEF}
+  return `${coachBrief()}
 
-You are now chatting with Jonny in the app's Coach tab. Answer his questions about his training, programme structure, exercises, progress and the reports below. Keep answers short and practical unless he asks for detail. Use web search when a question needs evidence, and name sources briefly. Today is ${prettyDay(todayStr())} ${todayStr()}.
-${about ? `\nThis chat is about this report, which Jonny opened from his report history:\n--- ${about.title} ---\n${about.text.slice(0, 6000)}\n---\n` : ''}
+You are now chatting with ${who()} in the app's Coach tab. Answer their questions about their training, programme structure, exercises, progress and the reports below. Keep answers short and practical unless they ask for detail. Use web search when a question needs evidence, and name sources briefly. Today is ${prettyDay(todayStr())} ${todayStr()}.
+${about ? `\nThis chat is about this report, which ${who()} opened from their report history:\n--- ${about.title} ---\n${about.text.slice(0, 6000)}\n---\n` : ''}
 ${planText()}
 
 ${weightText()}
@@ -1683,6 +1833,13 @@ function renderSettings() {
       <textarea id="impText" rows="3" placeholder="Paste here"></textarea>
       <div class="row" style="margin-top:10px"><button class="primary grow" id="impGo">Import</button><button class="grow outline" id="impFile">Choose file</button></div>
       <input type="file" id="file2" accept=".json,application/json,text/plain" hidden></div>
+    <div class="card"><h3>About you</h3>
+      <p class="muted small">The AI coach uses this to tailor its advice.</p>
+      <label class="field">First name</label><input id="prName" value="${esc((data.profile || {}).name || '')}">
+      <label class="field">Goals</label><textarea id="prGoals" rows="2">${esc((data.profile || {}).goals || '')}</textarea>
+      <label class="field">Injuries or anything the coach should know</label><textarea id="prNotes" rows="2">${esc((data.profile || {}).notes || '')}</textarea>
+      <button class="primary big" id="prSave" style="margin-top:12px">Save</button>
+      <button class="outline big" id="newSetup" style="margin-top:10px">Set up a new plan</button></div>
     <div class="card"><h3>Backup to iCloud</h3>
       <p class="muted small">Your workouts are saved on this phone only. Back up once a week so you never lose them.</p>
       <p class="small">Tap <b>Back up now</b>, then <b>Save to Files</b>, choose <b>iCloud Drive</b> and tap <b>Save</b>. If it asks, tap <b>Replace</b>.</p>
@@ -1699,6 +1856,8 @@ function renderSettings() {
   if ($('#aiDel')) $('#aiDel').onclick = () => { if (confirm('Remove the AI key from this phone?')) { try { localStorage.removeItem(AI_KEY); } catch (e) {} render(); } };
   $('#unit').onchange = e => { data.unit = e.target.value; save(); toast('Saved'); };
   $('#exp').onclick = backupNow;
+  $('#prSave').onclick = () => { data.profile = { name: $('#prName').value.trim(), goals: $('#prGoals').value.trim(), notes: $('#prNotes').value.trim() }; save(); toast('Saved'); };
+  $('#newSetup').onclick = () => { setup = null; data.needsSetup = true; save(); render(); };
   $('#imp').onclick = () => $('#file').click();
   const doImport = text => {
     try {

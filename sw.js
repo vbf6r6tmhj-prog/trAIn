@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens with no signal.
 // The app page is fetched fresh when online (so updates arrive), and the saved copy is used when offline.
-const CACHE = 'train-v26';
+const CACHE = 'train-v27';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
