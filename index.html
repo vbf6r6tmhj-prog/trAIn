@@ -161,6 +161,8 @@
   .dayname { font-weight: 700; font-size: 18px; margin-bottom: 6px; }
   .suex { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .suex .icon { width: 32px; height: 32px; font-size: 14px; }
+  .planrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .planrow .soft { padding: 6px 14px; }
   .exsum { margin-top: 6px; line-height: 1.5; }
   .excard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 10px 0; }
   .excard.open { border-color: #4b5a37; background: linear-gradient(180deg, #232b1f, #1b1f1b); }
@@ -349,10 +351,10 @@ const finishedSessions = () => data.sessions.filter(s => s.finished).sort((a, b)
 const working = sets => sets.filter(s => !s.warm);
 function sessionById(id) { return (data.current && data.current.id === id) ? data.current : data.sessions.find(s => s.id === id); }
 function lastFor(exId, excludeId) {
-  const cur = excludeId && sessionById(excludeId), dayId = cur && cur.dayId;
+  const cur = excludeId && sessionById(excludeId), dayId = cur && cur.dayId, rel = relatedDayIds(dayId);
   const find = same => {
     for (const s of finishedSessions()) {
-      if (s.id === excludeId || (same && s.dayId !== dayId)) continue;
+      if (s.id === excludeId || (same && !rel.has(s.dayId))) continue;
       const e = s.entries.find(e => e.exId === exId && e.sets.length);
       if (e) return { date: s.date, sets: e.sets, from: s.dayName, same };
     }
@@ -362,9 +364,9 @@ function lastFor(exId, excludeId) {
 }
 function lastSwapFor(exId, excludeId) {
   const last = lastFor(exId, excludeId);
-  const cur = excludeId && sessionById(excludeId), dayId = cur && cur.dayId;
+  const cur = excludeId && sessionById(excludeId), dayId = cur && cur.dayId, rel = relatedDayIds(dayId);
   for (const s of finishedSessions()) {
-    if (s.id === excludeId || (dayId && s.dayId !== dayId)) continue;
+    if (s.id === excludeId || (dayId && !rel.has(s.dayId))) continue;
     if (last && s.date <= last.date) return null;
     const e = s.entries.find(e => e.swappedFrom === exId && e.sets.length);
     if (e) return { date: s.date, exId: e.exId, sets: e.sets };
@@ -402,7 +404,7 @@ function suggestDay() { return sessionQueue()[0] || null; }
 // ---------- Sessions ----------
 function startingExercises(day) {
   const planTarget = id => { const it = day.items.find(it => it.exId === id); return it ? `${it.sets} × ${it.reps}` : ''; };
-  const prev = finishedSessions().find(s => s.dayId === day.id && s.entries.some(e => e.sets.length));
+  const rel = relatedDayIds(day.id), prev = finishedSessions().find(s => rel.has(s.dayId) && s.entries.some(e => e.sets.length));
   if (!prev) return day.items.map(it => ({ exId: it.exId, target: planTarget(it.exId), sets: [] }));
   const seen = new Set();
   return prev.entries.filter(e => e.sets.length && !seen.has(e.exId) && seen.add(e.exId)).map(e => ({ exId: e.exId, target: planTarget(e.exId), sets: [] }));
@@ -508,7 +510,7 @@ const TEMPLATES = [
 ];
 let setup = null;   // the setup being filled in
 function renderSetup() {
-  if (!setup) { const pr = data.profile || {}; setup = { step: 1, name: pr.name || '', goals: [], focus: 'Balanced', notes: pr.notes || '', freeGoals: pr.goals || '', perWeek: null, tpl: null, days: null }; }
+  if (!setup) { const pr = data.profile || {}; setup = { step: data.profile && data.profile.name ? 2 : 1, name: pr.name || '', goals: [], focus: 'Balanced', notes: pr.notes || '', freeGoals: pr.goals || '', perWeek: null, tpl: null, days: null }; }
   const st = setup, again = !!data.profile;
   const GOALS = ['Build muscle', 'Get stronger', 'Lose fat', 'Keep fit'];
   let html = '';
@@ -534,11 +536,14 @@ function renderSetup() {
     const card = t => `<div class="card tpl" data-tpl="${t.id}"><div class="row"><h3 class="grow">${esc(t.name)}</h3><span class="muted chev">›</span></div>
       <div class="muted small">${esc(t.about)}</div><div class="muted tiny" style="margin-top:6px">${t.days.map(d => esc(d[0])).join(' · ')}</div></div>`;
     html = `
-    <div class="row" style="margin-top:12px"><button class="icon" id="suBack" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">Step 2 of 3</div><h2>Your week</h2></div></div>
+    <div class="row" style="margin-top:12px"><button class="icon" id="suBack" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">${again ? 'New plan' : 'Step 2 of 3'}</div><h2>Your week</h2></div></div>
+    ${sharedPlan ? `<div class="card tpl hi" data-tpl="shared"><div class="eyebrow lime">You were sent a plan</div><div class="row"><h3 class="grow">${esc(sharedPlan.name)}</h3><span class="muted chev">›</span></div>
+      <div class="muted tiny">${sharedPlan.days.map(d => esc(d.name)).join(' · ')}</div></div>` : ''}
     <label class="field">How many days a week can you train?</label>
     <div class="chips">${[2, 3, 4, 5, 6].map(n => `<button class="chip ${st.perWeek === n ? 'on' : ''}" data-days="${n}">${n} days</button>`).join('')}</div>
     ${st.perWeek ? `<label class="field" style="margin-top:18px">Pick a split to start from. You can change every exercise next.</label>
       ${fit.map(card).join('')}
+      ${sharedPlan ? '' : `<button class="link" id="suPaste" style="margin:6px 0">Someone sent you a plan? Paste the link</button>`}
       <div class="card tpl" data-tpl="own"><div class="row"><h3 class="grow">Build my own</h3><span class="muted chev">›</span></div><div class="muted small">${st.perWeek} empty days. Add your own exercises.</div></div>
       ${other.length ? `<details style="margin:10px 0 20px"><summary class="muted small">Other splits</summary>${other.map(card).join('')}</details>` : ''}` : ''}`;
   }
@@ -566,9 +571,15 @@ function renderSetup() {
   }
   function keep() { if ($('#suName')) { st.name = $('#suName').value; st.notes = $('#suNotes').value; data.unit = $('#suUnit').value; } }
   if (st.step === 2) {
-    $('#suBack').onclick = () => { st.step = 1; render(); };
+    $('#suBack').onclick = () => { if (again) { setup = null; data.needsSetup = false; save(); render(); } else { st.step = 1; render(); } };
     $$('[data-days]').forEach(b => b.onclick = () => { st.perWeek = +b.dataset.days; render(); });
+    if ($('#suPaste')) $('#suPaste').onclick = () => pastePlanLink(() => render());
     $$('[data-tpl]').forEach(c => c.onclick = () => {
+      if (c.dataset.tpl === 'shared') {
+        st.tpl = 'shared'; st.sharedName = sharedPlan.name; st.perWeek = st.perWeek || sharedPlan.days.filter(d => !d.optional).length;
+        st.days = sharedPlan.days.map(d => ({ name: d.name, items: d.items.map(it => { let e = exByName(data, it.name, false); if (!e) { e = { id: uid(), name: it.name, muscle: it.muscle, type: it.muscle === 'Cardio' ? 'cardio' : 'weight' }; data.exercises.push(e); } return { exId: e.id, sets: it.sets, reps: it.reps }; }) }));
+        st.step = 3; return render();
+      }
       const t = TEMPLATES.find(x => x.id === c.dataset.tpl); st.tpl = t ? t.id : 'own';
       st.days = t ? t.days.map(([name, items]) => ({ name, items: items.map(([n, sets, reps]) => ({ exId: exByName(data, n, false).id, sets, reps })) }))
         : Array.from({ length: st.perWeek }, (_, i) => ({ name: 'Day ' + (i + 1), items: [] }));
@@ -584,7 +595,8 @@ function renderSetup() {
       const days = st.days.filter(d => d.name.trim());
       if (!days.length) return toast('Add at least one session');
       const t = TEMPLATES.find(x => x.id === st.tpl);
-      const plan = { id: uid(), name: (t ? t.name : 'My plan') + ` (${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })})`, created: todayStr(),
+      if (st.tpl === 'shared') sharedPlan = null;
+      const plan = { id: uid(), name: st.tpl === 'shared' ? st.sharedName : (t ? t.name : 'My plan') + ` (${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })})`, created: todayStr(),
         days: days.map(d => ({ id: uid(), name: d.name.trim(), blurb: '', weekday: -1, items: d.items })) };
       if (!again && !data.sessions.length) data.plans = [plan]; else data.plans.push(plan);
       data.activePlanId = plan.id;
@@ -594,6 +606,64 @@ function renderSetup() {
       data.needsSetup = false; setup = null; tab = 'gym'; save(); render(); toast("You're all set");
     };
   }
+}
+
+// ---------- Plans: share as a link, copy, switch ----------
+function planToLink(pl) {
+  const pack = { v: 1, n: pl.name, d: pl.days.map(d => [d.name, d.items.map(it => [ex(it.exId).name, ex(it.exId).muscle, it.sets, it.reps]), d.optional ? 1 : 0]) };
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(pack)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return location.origin + location.pathname + '#plan=' + b64;
+}
+function planFromLink(hash) {
+  const m = (hash || '').match(/#plan=([A-Za-z0-9_-]+)/); if (!m) return null;
+  try {
+    const pack = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
+    if (!pack || !Array.isArray(pack.d)) return null;
+    return { name: String(pack.n || 'Shared plan').slice(0, 80), days: pack.d.slice(0, 14).map(([name, items, opt]) => ({ name: String(name).slice(0, 60), optional: !!opt,
+      items: (items || []).slice(0, 30).map(([n, mu, sets, reps]) => ({ name: String(n).slice(0, 80), muscle: MUSCLES.includes(mu) ? mu : 'Other', sets: Math.max(1, Math.min(20, +sets || 3)), reps: String(reps || '8-12').slice(0, 20) })) })) };
+  } catch (e) { return null; }
+}
+// Turn a shared plan into one of this phone's plans, adding any exercises it doesn't have yet
+function addSharedPlan(sp) {
+  const pl = { id: uid(), name: sp.name, created: todayStr(), days: sp.days.map(d => ({ id: uid(), name: d.name, blurb: '', weekday: -1, optional: d.optional,
+    items: d.items.map(it => { let e = exByName(data, it.name, false); if (!e) { e = { id: uid(), name: it.name, muscle: it.muscle, type: it.muscle === 'Cardio' ? 'cardio' : 'weight' }; data.exercises.push(e); } return { exId: e.id, sets: it.sets, reps: it.reps }; }) })) };
+  data.plans.push(pl); return pl;
+}
+async function sharePlan(pl) {
+  const url = planToLink(pl), text = `My gym plan "${pl.name}" for trAIn. To add it: copy this link, open trAIn, go to Plan, tap + New plan, then Paste a plan link.`;
+  try { if (navigator.share) { await navigator.share({ title: pl.name, text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text + ' ' + url); toast('Link copied. Paste it in a message'); }
+  catch (e) { sheet(`<h2>Share this plan</h2><p class="muted small">Copy this link and send it:</p><textarea rows="4" readonly>${esc(url)}</textarea><button class="primary big" data-x style="margin-top:10px">Done</button>`, el => { $('[data-x]', el).onclick = closeSheet; }); }
+}
+let sharedPlan = planFromLink(location.hash);
+if (sharedPlan) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+function offerSharedPlan() {
+  if (!sharedPlan || data.needsSetup) return;
+  const sp = sharedPlan; sharedPlan = null;
+  sheet(`<h2>You've been sent a plan</h2><p><b>${esc(sp.name)}</b></p>
+    ${sp.days.map(d => `<div class="small" style="margin:6px 0"><b>${esc(d.name)}</b> <span class="muted">${d.items.map(i => esc(i.name)).join(' · ')}</span></div>`).join('')}
+    <button class="primary big" data-use style="margin-top:14px">Add it and use it now</button>
+    <button class="outline big" data-add style="margin-top:10px">Just add it to my plans</button>
+    <button class="link" data-x style="margin-top:8px">No thanks</button>`, el => {
+    $('[data-x]', el).onclick = closeSheet;
+    $('[data-add]', el).onclick = () => { addSharedPlan(sp); save(); closeSheet(); toast('Added to your plans'); render(); };
+    $('[data-use]', el).onclick = () => { const pl = addSharedPlan(sp); data.activePlanId = pl.id; save(); closeSheet(); tab = 'gym'; toast('Plan added and in use'); render(); };
+  });
+}
+function pastePlanLink(done) {
+  sheet(`<h2>Paste a plan link</h2><p class="muted small">Copy the link from the message you were sent, then paste it here.</p>
+    <textarea id="plink" rows="4" placeholder="https://…#plan=…"></textarea>
+    <button class="primary big" data-ok style="margin-top:10px">Add plan</button><button class="link" data-x style="margin-top:8px">Cancel</button>`, el => {
+    $('[data-x]', el).onclick = closeSheet;
+    $('[data-ok]', el).onclick = () => { const sp = planFromLink($('#plink').value.trim().replace(/^[\s\S]*?(#plan=)/, '#plan=')); if (!sp) return toast("That doesn't look like a trAIn plan link"); sharedPlan = sp; closeSheet(); done(); };
+  });
+}
+window.addEventListener('hashchange', () => { const sp = planFromLink(location.hash); if (sp) { sharedPlan = sp; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} if (data.needsSetup) render(); else offerSharedPlan(); } });
+// A day and the days it was copied from, so "last time" carries over when you copy a plan
+function relatedDayIds(dayId) {
+  const ids = new Set(); let cur = dayId, guard = 0;
+  while (cur && !ids.has(cur) && guard++ < 50) { ids.add(cur); const d = data.plans.flatMap(pl => pl.days).find(x => x.id === cur); cur = d && d.copyOf; }
+  return ids;
 }
 
 // ---------- Rendering ----------
@@ -660,7 +730,7 @@ function renderLogging(s) {
   if (e && (!draft || draft.fi !== fi)) { const sg = suggestion(s, e); draft = { fi, w: sg.w, r: sg.r, warm: false, rir: '', editIndex: null }; }
   const wStep = cardio ? 1 : (data.unit === 'kg' ? 2.5 : 5);
   const done = s.entries.filter(en => working(en.sets).length).length;
-  const sessLast = s.dayId ? finishedSessions().find(x => x.id !== s.id && x.dayId === s.dayId) : null, sessAim = nextTimeLine(sessLast);
+  const sessLast = s.dayId ? finishedSessions().find(x => x.id !== s.id && relatedDayIds(s.dayId).has(x.dayId)) : null, sessAim = nextTimeLine(sessLast);
   const row = (en, i) => {
     const xx = ex(en.exId), last = lastFor(en.exId, s.id), aim = aiTargetFor(en.exId, s.id), n = working(en.sets).length, open = i === fi;
     const head = `<div class="exhead" data-tap="${i}">
@@ -1704,11 +1774,14 @@ function renderHistory() {
 function renderPlan() {
   const p = activePlan();
   let html = `<h1 style="margin-top:16px">Plan</h1>
-    <div class="card"><div class="eyebrow">Current plan</div>
-    <input id="pname" value="${esc(p.name)}" style="font-weight:700;margin-top:8px">
-    ${data.plans.length > 1 ? `<label class="field">Switch plan</label><select id="psel">${data.plans.map(x => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-    <button class="outline big" id="newPlan" style="margin-top:12px">Start a new plan</button>
-    <p class="muted small">Starting a new plan copies this one so you can change it. Your old sessions stay in History.</p></div>`;
+    <div class="card"><div class="eyebrow" style="margin-bottom:6px">Your plans</div>
+    ${data.plans.map(x => `<div class="planrow"><div class="grow"><b>${esc(x.name)}</b><div class="muted tiny">${x.days.length} session${x.days.length === 1 ? '' : 's'}${x.created ? ' · made ' + prettyDate(x.created) : ''}</div></div>
+      ${x.id === p.id ? '<span class="lime small">In use</span>' : `<button class="soft" data-puse="${x.id}">Use</button>`}
+      <button class="icon" data-pmenu="${x.id}" aria-label="Plan options">⋯</button></div>`).join('')}
+    <div class="row" style="margin-top:12px"><button class="primary grow" id="sharePlan">Share this plan</button><button class="outline grow" id="newPlan">+ New plan</button></div>
+    <p class="muted tiny" style="margin-top:8px">Switching plans keeps everything. Your history stays, and you can switch back any time.</p></div>
+    <div class="eyebrow" style="margin:18px 0 4px">Editing</div>
+    <input id="pname" value="${esc(p.name)}" style="font-weight:700">`;
   p.days.forEach((d, di) => {
     html += `<div class="card">
       <div class="row"><input class="grow" value="${esc(d.name)}" data-dname="${di}" style="font-weight:700">
@@ -1736,14 +1809,46 @@ function renderPlan() {
 
   const rerender = () => { save(); render(); };
   $('#pname').onchange = ev => { p.name = ev.target.value.trim() || p.name; save(); };
-  if ($('#psel')) $('#psel').onchange = ev => { data.activePlanId = ev.target.value; rerender(); };
-  $('#newPlan').onclick = () => {
-    const name = prompt('Name for the new plan', 'New plan (' + new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) + ')');
+  const copyPlan = src => {
+    const name = prompt('Name for the new plan', src.name.replace(/\s*\(copy\)$/, '') + ' (copy)');
     if (!name) return;
-    const copy = JSON.parse(JSON.stringify(p)); copy.id = uid(); copy.name = name; copy.created = todayStr();
-    copy.days.forEach(d => d.id = uid());
-    data.plans.push(copy); data.activePlanId = copy.id; rerender(); toast('New plan created');
+    const copy = JSON.parse(JSON.stringify(src)); copy.id = uid(); copy.name = name.trim(); copy.created = todayStr();
+    copy.days.forEach(d => { d.copyOf = d.id; d.id = uid(); });
+    data.plans.push(copy); data.activePlanId = copy.id; rerender(); toast('Copy made and in use'); window.scrollTo(0, 0);
   };
+  $$('[data-puse]').forEach(b => b.onclick = () => { data.activePlanId = b.dataset.puse; rerender(); toast('Switched plan'); });
+  $('#sharePlan').onclick = () => sharePlan(p);
+  $('#newPlan').onclick = () => sheet(`<h2>New plan</h2><p class="muted small">Your current plan stays saved, so you can switch back.</p>
+      <button class="pick" data-a="copy">Copy "${esc(p.name)}" and change it</button>
+      <button class="pick" data-a="tpl">Start from a ready-made split</button>
+      <button class="pick" data-a="blank">Start from scratch</button>
+      <button class="pick" data-a="paste">Paste a plan link someone sent you</button>
+      <button class="pick" data-a="cancel">Cancel</button>`, el => {
+    $$('[data-a]', el).forEach(x => x.onclick = () => {
+      const a = x.dataset.a; closeSheet();
+      if (a === 'copy') copyPlan(p);
+      if (a === 'tpl') { setup = null; data.needsSetup = true; save(); render(); }
+      if (a === 'paste') pastePlanLink(() => offerSharedPlan());
+      if (a === 'blank') { const name = prompt('Name for the new plan', 'New plan'); if (!name) return;
+        const pl = { id: uid(), name: name.trim(), created: todayStr(), days: [{ id: uid(), name: 'Day 1', blurb: '', weekday: -1, items: [] }] };
+        data.plans.push(pl); data.activePlanId = pl.id; rerender(); }
+    });
+  });
+  $$('[data-pmenu]').forEach(b => b.onclick = () => {
+    const pl = data.plans.find(x => x.id === b.dataset.pmenu);
+    sheet(`<h2>${esc(pl.name)}</h2>
+      <button class="pick" data-a="share">Share as a link</button>
+      <button class="pick" data-a="copy">Make a copy</button>
+      ${pl.id !== data.activePlanId ? `<button class="pick danger" data-a="del">Delete this plan</button>` : ''}
+      <button class="pick" data-a="cancel">Cancel</button>`, el => {
+      $$('[data-a]', el).forEach(x => x.onclick = () => {
+        const a = x.dataset.a; closeSheet();
+        if (a === 'share') sharePlan(pl);
+        if (a === 'copy') copyPlan(pl);
+        if (a === 'del' && confirm(`Delete "${pl.name}"? Sessions you did with it stay in History.`)) { data.plans = data.plans.filter(x => x !== pl); rerender(); }
+      });
+    });
+  });
   $$('[data-dname]').forEach(i => i.onchange = ev => { p.days[i.dataset.dname].name = ev.target.value.trim() || 'Day'; save(); });
   $$('[data-dblurb]').forEach(i => i.onchange = ev => { p.days[i.dataset.dblurb].blurb = ev.target.value.trim(); save(); });
   $$('[data-dwd]').forEach(i => i.onchange = ev => { p.days[i.dataset.dwd].weekday = +ev.target.value; save(); });
@@ -1951,6 +2056,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 save();
 render();
+offerSharedPlan();
 autoReports();
 // Keep a copy of the app on the phone so it opens without signal
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
