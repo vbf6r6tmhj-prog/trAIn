@@ -521,7 +521,7 @@ function renderEditPast(s) {
     <div class="card"><label class="field" style="margin-top:0">Notes</label><textarea id="notes" rows="2">${esc(s.notes)}</textarea></div>
     <div class="center" style="margin:8px 0 20px"><button class="link danger" id="del">Delete this session</button></div>`;
   const rerender = () => { save(); render(); };
-  wireAiCard(s.id, () => sessionPrompt(s), r => { s.ai = r; }, { search: 2 });
+  wireAiCard(s.id, () => sessionPrompt(s), r => { s.ai = r; }, { search: 3 });
   $('#back').onclick = () => { editingId = null; tab = 'history'; render(); };
   $('#sdate').onchange = ev => { if (ev.target.value) { s.date = ev.target.value; save(); } };
   $$('input[data-k]').forEach(i => i.oninput = ev => { s.entries[i.dataset.e].sets[i.dataset.s][i.dataset.k] = num(ev.target.value); save(); });
@@ -548,7 +548,8 @@ Rules:
 - Base everything on the logged numbers. Never assume effort, closeness to failure, warm-ups, technique, recovery, or that two machines are equivalent. If something matters and isn't logged, say it's unknown and ask about it.
 - Sets marked (warm-up) are warm-ups; all other sets are working sets. An "effort x/10" is Jonny's own rating of the whole session, if given.
 - Exercise names and muscle groups come from the app. Each exercise is counted towards one main muscle only.
-- Where it helps, check current evidence-based guidance (for example weekly sets per muscle, rep ranges, progression) with web search, and say briefly what it says. Don't overdo searching.
+- Give objective, stand-alone coaching, not just comparisons with past weeks. Judge the training against current evidence on muscle growth (hypertrophy) and strength: exercise selection and order, sets per muscle per session and per week, rep ranges and load, progressive overload, frequency per muscle, balance (for example push versus pull, front versus rear delts), and joint-friendliness given the shoulder and lower-back history.
+- Use web search to check the evidence (prefer research reviews and well-regarded evidence-based coaches), and name the source briefly in plain words, for example "a 2017 review of training volume". If the evidence is mixed or thin, say so rather than overstating it.
 - Write in plain, friendly UK English. Be direct and specific. No waffle, no motivational filler.
 - Use short markdown: "##" headings, "-" bullet points, **bold**, and simple "|" tables only.`;
 
@@ -590,9 +591,11 @@ The previous ${s.dayName} session, for comparison:
 ${prev ? sessionText(prev) : 'None logged.'}
 
 Write a short report on the ${s.dayName} session on ${prettyDay(s.date)}.
-Start with exactly one line "Score: N/10" (a whole number), judging the session on exercise selection, volume and recorded progression only.
+Start with exactly one line "Score: N/10" (a whole number), judging the session on exercise selection, volume, intensity (load and reps) and recorded progression, against good evidence-based practice for Jonny's goals as well as against last time.
 Then these sections, kept short:
 ## In a sentence
+## On its own merits
+(objective analysis of this session by itself against hypertrophy evidence: exercise choice and order, sets per muscle, rep ranges and load, balance, and anything joint-unfriendly; say what's good and what to change, with a brief source)
 ## Versus last time
 (compare exercise by exercise with the previous ${s.dayName}; say what went up, held or dropped)
 ## Where you are this week
@@ -628,6 +631,8 @@ Then:
 (with reasons: balance across muscles, weekly sets against evidence-based ranges, fit with the goals)
 ## Progression: N/10
 (with reasons, exercise by exercise where it matters)
+## What the evidence says
+(objective guidance on this week's training from current hypertrophy research: weekly sets per muscle versus recommended ranges, frequency, rep ranges, exercise selection, and gaps or excess; name sources briefly)
 ## Effort, technique and recovery
 (unscored unless reported; say what's unknown)
 ## Wins
@@ -903,7 +908,7 @@ function renderProgress() {
       </div>`; }).join('')}
     <p class="muted tiny">Strength % uses an estimated 1-rep max from your best set (weight and reps combined), compared with the first time you logged each exercise, averaged across the exercises you did that week. Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
 
-  if (reviewWeek) wireAiCard('week-' + reviewWeek, () => weekPrompt(reviewWeek), r => { data.reviews = data.reviews || {}; data.reviews[reviewWeek] = r; }, { search: 3 });
+  if (reviewWeek) wireAiCard('week-' + reviewWeek, () => weekPrompt(reviewWeek), r => { data.reviews = data.reviews || {}; data.reviews[reviewWeek] = r; }, { search: 5 });
   $$('.area').forEach(c => c.onclick = ev => {
     const r = ev.target.closest('[data-ex]');
     if (r) { progEx = r.dataset.ex; return openExerciseChart(); }
