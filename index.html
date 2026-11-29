@@ -234,10 +234,8 @@ function addLibrary(d) {
   EXTRA_EXERCISES.forEach(([name, muscle]) => { if (!exByName(d, name, false)) d.exercises.push({ id: uid(), name, muscle, type: muscle === 'Cardio' ? 'cardio' : 'weight' }); });
   return d;
 }
-// The person using the app, for the AI coach. Phones from before setup existed belong to Jonny.
-const FIRST_PROFILE = { name: 'Jonny',
-  goals: 'Upper-body muscle and strength while losing fat. Legs are a lower priority but should still get adequate training. Weighted dips are a favourite exercise.',
-  notes: 'History of rotator-cuff and lower-back trouble: bear this in mind when suggesting exercises or loads.' };
+// The person using the app, for the AI coach (filled in during setup or in Settings > About you)
+const FIRST_PROFILE = { name: '', goals: '', notes: '' };
 const who = () => (data.profile && data.profile.name) || 'the lifter';
 
 // ---------- Helpers ----------
@@ -627,6 +625,7 @@ function renderGym() {
     <h1>Make every set count<span class="dot">.</span></h1>
     <div class="muted">${esc(plan.name)}</div>
     ${backupDue() ? `<div class="resume" id="backupNag"><span style="font-size:18px">☁︎</span><div class="grow"><b>Back up to iCloud</b><div class="muted small">${backupAgeText()} It takes two taps.</div></div><span style="color:var(--lime)">Back up ›</span></div>` : ''}
+    ${data.profile && !data.profile.name ? `<div class="resume" id="aboutNag"><span style="font-size:18px">✦</span><div class="grow"><b>Tell the coach about you</b><div class="muted small">Your name, goals and any injuries, so the AI can tailor its advice.</div></div><span style="color:var(--lime)">Add ›</span></div>` : ''}
     ${gymStatsHtml()}
     ${data.current ? `<div class="resume" id="resume"><span class="pulse"></span><div class="grow"><b>Continue ${esc(data.current.dayName)}</b>
       <div class="muted small">${prettyDate(data.current.date)} · ${workingCount(data.current)} sets logged</div></div><span style="color:var(--lime)">Resume ›</span></div>` : ''}
@@ -644,6 +643,7 @@ function renderGym() {
   // Dragging sets the order of the rotation (saved in the plan, so the Plan tab follows it too)
   makeSortable($('#gcards'), keys => { plan.days = keys.map(id => plan.days.find(d => d.id === id)).filter(Boolean); save(); render(); });
   if ($('#backupNag')) $('#backupNag').onclick = backupNow;
+  if ($('#aboutNag')) $('#aboutNag').onclick = () => { tab = 'settings'; render(); setTimeout(() => { const el = $('#prName'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); };
   if ($('#resume')) $('#resume').onclick = () => { data.current.open = true; save(); render(); window.scrollTo(0, 0); };
   $$('[data-start]').forEach(b => b.onclick = () => {
     if (data.current && workingCount(data.current) && !confirm(`You have an unfinished ${data.current.dayName}. Throw it away and start a new session?`)) return;
@@ -778,7 +778,7 @@ function renderEditPast(s) {
 }
 
 // ---------- AI coach ----------
-// Talks to Claude directly from the phone using Jonny's own key. The key is kept on this phone only
+// Talks to Claude directly from the phone using the person's own key. The key is kept on this phone only
 // (separately from workout data, so it never goes into a backup file).
 const AI_KEY = 'train-ai-key';
 const AI_MODEL = 'claude-opus-5-5';
