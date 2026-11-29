@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="trAIn">
+<title>trAIn</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #15181d; --muted: #6b7280;
+    --line: #e3e6ea; --accent: #2563eb; --accent-text: #ffffff; --danger: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --card: #1b1f25; --text: #eef0f3; --muted: #9aa3af;
+      --line: #2c323a; --accent: #3b82f6; --accent-text: #ffffff; --danger: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  header { padding: 16px 16px 8px; }
+  header h1 { margin: 0; font-size: 22px; }
+  main { padding: 0 16px; max-width: 640px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 12px 0; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  input, select, textarea {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px; width: 100%;
+  }
+  input[type=number] { text-align: center; }
+  button {
+    font: inherit; border: 0; border-radius: 8px; padding: 10px 14px; cursor: pointer;
+    background: var(--line); color: var(--text);
+  }
+  button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  button.link { background: none; color: var(--accent); padding: 6px 0; }
+  button.icon { background: none; color: var(--muted); padding: 6px 10px; font-size: 18px; }
+  button.danger { color: var(--danger); }
+  .set { display: grid; grid-template-columns: 28px 1fr 1fr 36px; gap: 8px; align-items: center; margin-top: 8px; }
+  .set .n { color: var(--muted); text-align: center; }
+  .set-head { display: grid; grid-template-columns: 28px 1fr 1fr 36px; gap: 8px; margin-top: 10px; }
+  .set-head span { font-size: 12px; color: var(--muted); text-align: center; text-transform: uppercase; letter-spacing: .04em; }
+  nav {
+    position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card);
+    border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
+  }
+  nav button { flex: 1; background: none; border-radius: 0; padding: 14px 0; color: var(--muted); }
+  nav button.on { color: var(--accent); font-weight: 600; }
+  .hist-item { cursor: pointer; }
+  .hist-item ul { margin: 6px 0 0; padding-left: 18px; }
+  .empty { text-align: center; color: var(--muted); padding: 32px 0; }
+  .toast {
+    position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--text); color: var(--bg);
+    padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  .toast.show { opacity: .92; }
+  label.field { display: block; margin: 10px 0 4px; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header><h1>trAIn</h1></header>
+<main id="app"></main>
+<nav>
+  <button data-tab="log">Today</button>
+  <button data-tab="history">History</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- Storage ----------
+// Everything is saved in this browser (localStorage), on this device only.
+const KEY = 'train-data-v1';
+let data = load();
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && Array.isArray(d.workouts)) return d;
+  } catch (e) {}
+  return { unit: 'kg', workouts: [] };
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  catch (e) { toast('Could not save on this device'); }
+}
+
+// ---------- Helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const todayStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const prettyDate = s => new Date(s + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1600); }
+
+let tab = 'log';
+let currentDate = todayStr();
+
+function workoutFor(date, create) {
+  let w = data.workouts.find(w => w.date === date);
+  if (!w && create) { w = { date, exercises: [], notes: '' }; data.workouts.push(w); }
+  return w;
+}
+function cleanup() {
+  // Drop workouts that have nothing in them
+  data.workouts = data.workouts.filter(w => w.exercises.length || (w.notes || '').trim());
+}
+function allExerciseNames() {
+  const s = new Set();
+  data.workouts.forEach(w => w.exercises.forEach(e => s.add(e.name)));
+  return [...s].sort((a, b) => a.localeCompare(b));
+}
+function lastTime(name, beforeDate) {
+  const past = data.workouts.filter(w => w.date < beforeDate).sort((a, b) => b.date.localeCompare(a.date));
+  for (const w of past) {
+    const e = w.exercises.find(e => e.name.toLowerCase() === name.toLowerCase());
+    if (e && e.sets.length) return { date: w.date, sets: e.sets };
+  }
+  return null;
+}
+function bestWeight(name) {
+  let best = null;
+  data.workouts.forEach(w => w.exercises.forEach(e => {
+    if (e.name.toLowerCase() !== name.toLowerCase()) return;
+    e.sets.forEach(s => { if (s.w !== '' && s.w != null && (best === null || +s.w > best)) best = +s.w; });
+  }));
+  return best;
+}
+const setsText = sets => sets.map(s => `${s.w || 0}${data.unit}×${s.r || 0}`).join(', ');
+
+// ---------- Screens ----------
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  ({ log: renderLog, history: renderHistory, settings: renderSettings })[tab]();
+}
+
+function renderLog() {
+  const w = workoutFor(currentDate, false) || { exercises: [], notes: '' };
+  const names = allExerciseNames();
+  let html = `
+    <div class="card">
+      <label class="field" for="date">Workout date</label>
+      <input type="date" id="date" value="${currentDate}">
+    </div>`;
+
+  w.exercises.forEach((e, ei) => {
+    const last = lastTime(e.name, currentDate);
+    const best = bestWeight(e.name);
+    html += `<div class="card">
+      <div class="row">
+        <div class="grow"><h2>${esc(e.name)}</h2>
+          <div class="muted">${last ? `Last time (${prettyDate(last.date)}): ${esc(setsText(last.sets))}` : 'First time logging this'}${best !== null ? ` · Best: ${best}${data.unit}` : ''}</div>
+        </div>
+        <button class="icon danger" data-del-ex="${ei}" aria-label="Remove exercise">✕</button>
+      </div>
+      <div class="set-head"><span>Set</span><span>Weight (${data.unit})</span><span>Reps</span><span></span></div>
+      ${e.sets.map((s, si) => `
+        <div class="set">
+          <div class="n">${si + 1}</div>
+          <input type="number" inputmode="decimal" step="any" min="0" value="${s.w ?? ''}" data-ex="${ei}" data-set="${si}" data-k="w" aria-label="Weight">
+          <input type="number" inputmode="numeric" min="0" value="${s.r ?? ''}" data-ex="${ei}" data-set="${si}" data-k="r" aria-label="Reps">
+          <button class="icon" data-del-set="${ei}:${si}" aria-label="Remove set">−</button>
+        </div>`).join('')}
+      <button class="link" data-add-set="${ei}">+ Add set</button>
+    </div>`;
+  });
+
+  html += `
+    <div class="card">
+      <label class="field" for="newEx">Add an exercise</label>
+      <div class="row">
+        <input class="grow" id="newEx" list="exList" placeholder="e.g. Bench press" autocomplete="off">
+        <button class="primary" id="addEx">Add</button>
+      </div>
+      <datalist id="exList">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    </div>
+    <div class="card">
+      <label class="field" for="notes">Notes (optional)</label>
+      <textarea id="notes" rows="2" placeholder="How did it feel?">${esc(w.notes || '')}</textarea>
+    </div>`;
+  $('#app').innerHTML = html;
+
+  $('#date').onchange = e => { cleanup(); save(); currentDate = e.target.value || todayStr(); render(); };
+  const addEx = () => {
+    const name = $('#newEx').value.trim();
+    if (!name) return;
+    const wk = workoutFor(currentDate, true);
+    // Re-use existing capitalisation if this exercise was logged before
+    const known = names.find(n => n.toLowerCase() === name.toLowerCase()) || name;
+    const last = lastTime(known, currentDate);
+    wk.exercises.push({ name: known, sets: [{ w: last ? last.sets[0].w : '', r: last ? last.sets[0].r : '' }] });
+    save(); render();
+  };
+  $('#addEx').onclick = addEx;
+  $('#newEx').onkeydown = e => { if (e.key === 'Enter') addEx(); };
+  $('#notes').oninput = e => { workoutFor(currentDate, true).notes = e.target.value; save(); };
+
+  $('#app').querySelectorAll('input[data-k]').forEach(inp => inp.oninput = e => {
+    const t = e.target, wk = workoutFor(currentDate, true);
+    wk.exercises[t.dataset.ex].sets[t.dataset.set][t.dataset.k] = t.value === '' ? '' : +t.value;
+    save();
+  });
+  $('#app').querySelectorAll('[data-add-set]').forEach(b => b.onclick = () => {
+    const ex = workoutFor(currentDate, true).exercises[b.dataset.addSet];
+    const prev = ex.sets[ex.sets.length - 1] || { w: '', r: '' };
+    ex.sets.push({ w: prev.w, r: prev.r }); // copy the previous set to save typing
+    save(); render();
+  });
+  $('#app').querySelectorAll('[data-del-set]').forEach(b => b.onclick = () => {
+    const [ei, si] = b.dataset.delSet.split(':').map(Number);
+    workoutFor(currentDate, true).exercises[ei].sets.splice(si, 1);
+    save(); render();
+  });
+  $('#app').querySelectorAll('[data-del-ex]').forEach(b => b.onclick = () => {
+    const wk = workoutFor(currentDate, true);
+    if (!confirm(`Remove ${wk.exercises[b.dataset.delEx].name} from this workout?`)) return;
+    wk.exercises.splice(b.dataset.delEx, 1);
+    cleanup(); save(); render();
+  });
+}
+
+function renderHistory() {
+  cleanup(); save();
+  const list = [...data.workouts].sort((a, b) => b.date.localeCompare(a.date));
+  if (!list.length) { $('#app').innerHTML = `<div class="empty">No workouts yet.<br>Log one on the Today tab.</div>`; return; }
+  $('#app').innerHTML = list.map(w => `
+    <div class="card hist-item" data-date="${w.date}">
+      <h2>${prettyDate(w.date)}</h2>
+      <ul>${w.exercises.map(e => `<li><b>${esc(e.name)}</b> <span class="muted">${esc(setsText(e.sets))}</span></li>`).join('')}</ul>
+      ${w.notes ? `<div class="muted" style="margin-top:6px">${esc(w.notes)}</div>` : ''}
+    </div>`).join('');
+  $('#app').querySelectorAll('.hist-item').forEach(el => el.onclick = () => { currentDate = el.dataset.date; tab = 'log'; render(); });
+}
+
+function renderSettings() {
+  $('#app').innerHTML = `
+    <div class="card">
+      <h2>Units</h2>
+      <select id="unit"><option value="kg">Kilograms (kg)</option><option value="lb">Pounds (lb)</option></select>
+      <p class="muted">This only changes the label. It doesn't convert numbers you've already logged.</p>
+    </div>
+    <div class="card">
+      <h2>Backup</h2>
+      <p class="muted">Your workouts are saved on this device only. Download a backup now and then, so you don't lose them if you clear your browser or change phones.</p>
+      <div class="row"><button class="primary" id="exp">Download backup</button><button id="imp">Restore backup</button></div>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+    <p class="muted" style="text-align:center">${data.workouts.length} workout(s) saved</p>`;
+  $('#unit').value = data.unit;
+  $('#unit').onchange = e => { data.unit = e.target.value; save(); toast('Saved'); };
+  $('#exp').onclick = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `train-backup-${todayStr()}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('#imp').onclick = () => $('#file').click();
+  $('#file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      if (!d || !Array.isArray(d.workouts)) throw 0;
+      if (!confirm(`Replace what's on this device with ${d.workouts.length} workout(s) from the backup?`)) return;
+      data = { unit: d.unit === 'lb' ? 'lb' : 'kg', workouts: d.workouts }; save(); toast('Backup restored'); render();
+    } catch (err) { toast("That file doesn't look like a trAIn backup"); }
+  };
+}
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { cleanup(); save(); tab = b.dataset.tab; if (tab === 'log') currentDate = currentDate || todayStr(); render(); });
+render();
+</script>
+</body>
+</html>
