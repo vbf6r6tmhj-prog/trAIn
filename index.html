@@ -479,6 +479,7 @@ function renderGym() {
     <div class="eyebrow" style="margin-top:12px">${today}</div>
     <h1>Make every set count<span class="dot">.</span></h1>
     <div class="muted">${esc(plan.name)}</div>
+    ${backupDue() ? `<div class="resume" id="backupNag"><span style="font-size:18px">☁︎</span><div class="grow"><b>Back up to iCloud</b><div class="muted small">${backupAgeText()} It takes two taps.</div></div><span style="color:var(--lime)">Back up ›</span></div>` : ''}
     ${gymStatsHtml()}
     ${data.current ? `<div class="resume" id="resume"><span class="pulse"></span><div class="grow"><b>Continue ${esc(data.current.dayName)}</b>
       <div class="muted small">${prettyDate(data.current.date)} · ${workingCount(data.current)} sets logged</div></div><span style="color:var(--lime)">Resume ›</span></div>` : ''}
@@ -495,6 +496,7 @@ function renderGym() {
     <button class="outline big" data-start="">+ Freestyle session</button>`;
   // Dragging sets the order of the rotation (saved in the plan, so the Plan tab follows it too)
   makeSortable($('#gcards'), keys => { plan.days = keys.map(id => plan.days.find(d => d.id === id)).filter(Boolean); save(); render(); });
+  if ($('#backupNag')) $('#backupNag').onclick = backupNow;
   if ($('#resume')) $('#resume').onclick = () => { data.current.open = true; save(); render(); window.scrollTo(0, 0); };
   $$('[data-start]').forEach(b => b.onclick = () => {
     if (data.current && workingCount(data.current) && !confirm(`You have an unfinished ${data.current.dayName}. Throw it away and start a new session?`)) return;
@@ -1660,9 +1662,12 @@ function renderSettings() {
       <textarea id="impText" rows="3" placeholder="Paste here"></textarea>
       <div class="row" style="margin-top:10px"><button class="primary grow" id="impGo">Import</button><button class="grow outline" id="impFile">Choose file</button></div>
       <input type="file" id="file2" accept=".json,application/json,text/plain" hidden></div>
-    <div class="card"><h3>Backup</h3>
-      <p class="muted small">Your workouts are saved on this phone only. Download a backup now and then, so you don't lose them if you clear your browser or change phones.</p>
-      <div class="row"><button class="primary grow" id="exp">Download backup</button><button class="grow outline" id="imp">Restore backup</button></div>
+    <div class="card"><h3>Backup to iCloud</h3>
+      <p class="muted small">Your workouts are saved on this phone only. Back up once a week so you never lose them.</p>
+      <p class="small">Tap <b>Back up now</b>, then <b>Save to Files</b>, choose <b>iCloud Drive</b> and tap <b>Save</b>. If it asks, tap <b>Replace</b>.</p>
+      <p class="muted small">${backupAgeText()}</p>
+      <div class="row"><button class="primary grow" id="exp">Back up now</button><button class="grow outline" id="imp">Restore backup</button></div>
+      <p class="muted tiny" style="margin-top:8px">To restore, tap Restore backup and pick the file from iCloud Drive. This also moves your workouts to a new phone.</p>
       <input type="file" id="file" accept=".json,application/json" hidden></div>
     <p class="muted center">${finishedSessions().length} session(s) saved</p>`;
   $('#unit').value = data.unit;
@@ -1672,12 +1677,7 @@ function renderSettings() {
   $('#autoWeek').onchange = e => setAuto('week', e.target.checked);
   if ($('#aiDel')) $('#aiDel').onclick = () => { if (confirm('Remove the AI key from this phone?')) { try { localStorage.removeItem(AI_KEY); } catch (e) {} render(); } };
   $('#unit').onchange = e => { data.unit = e.target.value; save(); toast('Saved'); };
-  $('#exp').onclick = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `train-backup-${todayStr()}.json`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
+  $('#exp').onclick = backupNow;
   $('#imp').onclick = () => $('#file').click();
   const doImport = text => {
     try {
@@ -1702,6 +1702,29 @@ function renderSettings() {
       save(); toast('Backup restored'); render();
     } catch (err) { toast("That file doesn't look like a trAIn backup"); }
   };
+}
+
+// ---------- Backup ----------
+// Web apps can't write to iCloud by themselves, so this hands the file to the iPhone share sheet ("Save to Files").
+// Elsewhere it falls back to a normal download.
+function backupAgeText() {
+  if (!data.lastBackup) return 'Not backed up yet.';
+  const d = Math.floor((Date.now() - new Date(data.lastBackup)) / 86400000);
+  return `Last backup ${d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'}.`;
+}
+const backupDue = () => finishedSessions().length > 0 && (!data.lastBackup || Date.now() - new Date(data.lastBackup) > 7 * 86400000);
+async function backupNow() {
+  const prev = data.lastBackup;
+  data.lastBackup = new Date().toISOString();
+  const text = JSON.stringify(data, null, 2), name = 'trAIn-backup.json';
+  let file = null; try { file = new File([text], name, { type: 'application/json' }); } catch (e) {}
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'trAIn backup' }); save(); toast('Backed up'); render(); return; }
+    catch (e) { data.lastBackup = prev; if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  save(); toast('Backup downloaded'); render();
 }
 
 $$('nav button').forEach(b => b.onclick = () => { closeSheet(); tab = b.dataset.tab; editingId = null; if (data.current) { data.current.open = tab === 'gym' && data.current.open; } render(); window.scrollTo(0, 0); });
