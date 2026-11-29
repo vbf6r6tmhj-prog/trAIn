@@ -151,6 +151,16 @@
   .chart .wdot { fill: var(--muted); opacity: .6; }
   ol.steps { padding-left: 20px; line-height: 1.5; }
   ol.steps li { margin: 8px 0; }
+  .excard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 10px 0; }
+  .excard.open { border-color: #4b5a37; background: linear-gradient(180deg, #232b1f, #1b1f1b); }
+  .excard.dragging { box-shadow: 0 10px 30px rgba(0,0,0,.5); position: relative; z-index: 5; }
+  .exhead { display: flex; align-items: center; gap: 12px; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .exnum { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-size: 14px; color: var(--muted); flex: none; }
+  .exnum.done { background: var(--lime); border-color: var(--lime); color: var(--lime-ink); font-weight: 700; }
+  .exname { font-weight: 700; font-size: 17px; }
+  .chev { font-size: 18px; }
+  .expeek { margin: 8px 0 0 42px; font-size: 14px; line-height: 1.5; cursor: pointer; }
+  .expeek .lime, .lasttime .lime { color: var(--lime); }
   .pcard { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .pcard.dragging { position: relative; z-index: 20; transition: none; }
   .pcard.dragging > .card { box-shadow: 0 16px 40px rgba(0,0,0,.55); border-color: var(--lime); transform: scale(1.02); }
@@ -352,7 +362,7 @@ function suggestDay() { return sessionQueue()[0] || null; }
 function startSession(day) {
   data.current = {
     id: uid(), date: todayStr(), dayId: day ? day.id : null, dayName: day ? day.name : 'Freestyle',
-    notes: '', effort: null, finished: false, focus: 0,
+    notes: '', effort: null, finished: false, focus: -1,
     entries: day ? day.items.map(it => ({ exId: it.exId, target: `${it.sets} × ${it.reps}`, sets: [] })) : []
   };
   save(); render(); window.scrollTo(0, 0);
@@ -410,14 +420,10 @@ function renderGym() {
       return `<div class="pcard" data-pk="${d.id}"><div class="card ${isSug ? 'hi' : ''}">
         <div class="eyebrow ${isSug ? 'lime' : ''}">${isSug ? 'Up next' : (d.weekday >= 0 ? WEEKDAYS[d.weekday] : 'Any day')}${d.optional ? ' · optional' : ''}${doneThisWeek.has(d.id) ? ' · <span class="lime">✓ done this week</span>' : ''}</div>
         <h2>${esc(d.name)}</h2>
-        ${d.blurb ? `<div class="muted">${esc(d.blurb)}</div>` : ''}
-        <hr>
-        <ul class="exlist">${d.items.slice(0, 4).map(it => `<li>${esc(ex(it.exId).name)}</li>`).join('')}</ul>
-        ${d.items.length > 4 ? `<div class="muted small" style="margin:-6px 0 14px 14px">+ ${d.items.length - 4} more</div>` : ''}
-        <button class="${isSug ? 'primary' : 'soft'} big" data-start="${d.id}">▶&nbsp; Start session</button>
-        <div class="muted small center" style="margin-top:10px">${d.items.length} starting exercise${d.items.length === 1 ? "" : "s"} · add or swap freely</div>
-        ${last ? `<div class="lastbox" data-open="${last.id}" style="cursor:pointer"><span class="muted">↺</span><div class="grow"><b>Last ${esc(d.name)}</b><div class="muted small">${prettyDate(last.date)} · ${workingCount(last)} working sets</div></div><span class="muted">›</span></div>`
-          : `<div class="muted small" style="margin-top:12px">↺ No ${esc(d.name)} session logged yet.</div>`}
+        ${last ? `<div class="lasttime" data-open="${last.id}" style="cursor:pointer"><div class="row"><span class="grow">Last time · ${prettyDate(last.date)}</span><span class="muted">›</span></div><b>${workingCount(last)} working sets${last.ai && splitScore(last.ai.text).score !== null ? ` · AI score ${splitScore(last.ai.text).score}/10` : ''}</b></div>`
+          : `<div class="lasttime muted">No ${esc(d.name)} session logged yet</div>`}
+        ${last && nextTimeLine(last) ? `<div class="lasttime aim"><span class="lime">✦ Aim for</span> · from the AI report<br><b>${esc(nextTimeLine(last))}</b></div>` : ''}
+        <button class="${isSug ? 'primary' : 'soft'} big" data-start="${d.id}" style="margin-top:14px">▶&nbsp; Start session</button>
       </div></div>`; }).join('')}</div>
     <button class="outline big" data-start="">+ Freestyle session</button>`;
   // Dragging sets the order of the rotation (saved in the plan, so the Plan tab follows it too)
@@ -445,41 +451,32 @@ function renderGym() {
 }
 
 function renderLogging(s) {
-  if (!s.entries.length) {
-    $('#app').innerHTML = `<div class="row" style="margin-top:12px"><button class="icon" id="back">‹</button><div class="grow"><div class="eyebrow">${prettyDay(s.date)}</div><h2>${esc(s.dayName)}</h2></div></div>
-      <div class="empty">No exercises yet.</div><button class="primary big" id="addEx">+ Add an exercise</button>
-      <div class="center" style="margin:16px 0"><button class="link danger" id="discard">Delete this session</button></div>`;
-    $('#back').onclick = () => { s.open = false; save(); render(); };
-    $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [] }); s.focus = s.entries.length - 1; draft = null; save(); render(); });
-    $('#discard').onclick = () => { if (confirm('Delete this session?')) { data.current = null; save(); render(); } };
-    return;
-  }
-  s.focus = Math.min(s.focus || 0, s.entries.length - 1);
-  const fi = s.focus, e = s.entries[fi], x = ex(e.exId), cardio = x.type === 'cardio';
-  const last = lastFor(e.exId, s.id), swap = !e.swappedFrom && lastSwapFor(e.exId, s.id), best = bestFor(e.exId), aim = aiTargetFor(e.exId, s.id);
-  if (!draft || draft.fi !== fi) { const sg = suggestion(s, e); draft = { fi, w: sg.w, r: sg.r, warm: false, rir: '', editIndex: null }; }
-  const next = s.entries[fi + 1];
+  if (s.focus == null || s.focus >= s.entries.length) s.focus = -1;
+  const fi = s.focus;
+  const e = fi >= 0 ? s.entries[fi] : null, x = e && ex(e.exId), cardio = !!(x && x.type === 'cardio');
+  if (e && (!draft || draft.fi !== fi)) { const sg = suggestion(s, e); draft = { fi, w: sg.w, r: sg.r, warm: false, rir: '', editIndex: null }; }
   const wStep = cardio ? 1 : (data.unit === 'kg' ? 2.5 : 5);
-  let workN = 0;
-  $('#app').innerHTML = `
-    <div class="row" style="margin-top:12px"><button class="icon" id="back" aria-label="Back">‹</button>
-      <div class="grow"><div class="eyebrow">${prettyDay(s.date)}</div><h2>${esc(s.dayName)}</h2></div>
-      <button class="soft" id="finish">Finish</button></div>
-    <div class="strip">${s.entries.map((en, i) => `<button class="chip ${i === fi ? 'on' : ''} ${i !== fi && working(en.sets).length ? 'done' : ''}" data-go="${i}">${working(en.sets).length ? '✓ ' : ''}${esc(ex(en.exId).name)}</button>`).join('')}
-      <button class="chip" id="addEx">+ Add</button></div>
-    <div class="card">
-      <div class="row"><div class="grow"><div class="eyebrow">Exercise ${fi + 1} of ${s.entries.length}${e.target ? ' · plan ' + esc(e.target) : ''}</div>
-        <h2>${esc(x.name)}</h2>
-        <div class="muted small">${esc(x.muscle)}${e.swappedFrom ? ` · instead of ${esc(ex(e.swappedFrom).name)}` : ''}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div></div>
-        <button class="icon" id="menu" aria-label="Exercise options">⋯</button></div>
-      <div class="lasttime">${last ? `Last time · ${prettyDate(last.date)}<br><b>${esc(setsText(e.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
+  const done = s.entries.filter(en => working(en.sets).length).length;
+  const row = (en, i) => {
+    const xx = ex(en.exId), last = lastFor(en.exId, s.id), aim = aiTargetFor(en.exId, s.id), n = working(en.sets).length, open = i === fi;
+    const head = `<div class="exhead" data-tap="${i}">
+        <span class="exnum ${n ? 'done' : ''}">${n ? '✓' : i + 1}</span>
+        <div class="grow"><div class="exname">${esc(xx.name)}</div>
+          <div class="muted small">${n ? `${n} set${n === 1 ? '' : 's'} logged` : en.target ? 'Plan ' + esc(en.target) : esc(xx.muscle)}${en.swappedFrom ? ` · instead of ${esc(ex(en.swappedFrom).name)}` : ''}</div></div>
+        <span class="muted chev">${open ? '⌃' : '⌄'}</span></div>`;
+    const peek = `<div class="expeek">${last ? `<div><span class="muted">Last ·</span> ${esc(setsText(en.exId, last.sets))}</div>` : `<div class="muted">First time</div>`}
+        ${aim ? `<div><span class="lime">✦ Aim ·</span> ${esc(aim.text)}</div>` : ''}</div>`;
+    if (!open) return `<div class="excard" data-pk="${i}">${head}${peek}</div>`;
+    const swap = !en.swappedFrom && lastSwapFor(en.exId, s.id), best = bestFor(en.exId);
+    let workN = 0;
+    return `<div class="excard open" data-pk="${i}" id="openex">${head}
+      <div class="row" style="margin-top:4px"><div class="muted small grow">${esc(xx.muscle)}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div><button class="link" id="menu">Swap, move or remove</button></div>
+      <div class="lasttime">${last ? `Last time · ${prettyDate(last.date)}<br><b>${esc(setsText(en.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
       ${aim ? `<div class="lasttime aim"><span class="lime">✦ Aim for</span> · from the AI report<br><b>${esc(aim.text)}</b></div>` : ''}
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
-      ${e.sets.length ? `<div style="margin-top:10px">${e.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="logged" data-edit="${si}">
-          <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(e.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}</span><span class="muted">✎</span></div>`; }).join('')}</div>` : ''}
-    </div>
-    <div class="card">
-      <div class="row"><h3 class="grow">${draft.editIndex !== null ? 'Edit set' : (draft.warm ? 'Warm-up set' : 'Set ' + (working(e.sets).length + 1))}</h3>
+      ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="logged" data-edit="${si}">
+          <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(en.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}</span><span class="muted">✎</span></div>`; }).join('')}</div>` : ''}
+      <div class="row" style="margin-top:16px"><h3 class="grow">${draft.editIndex !== null ? 'Edit set' : (draft.warm ? 'Warm-up set' : 'Set ' + (working(en.sets).length + 1))}</h3>
         ${cardio ? '' : `<span class="toggle ${draft.warm ? 'on' : ''}" id="warm"><i></i>Warm-up</span>`}</div>
       <div class="row" style="margin-top:14px;align-items:flex-start">
         <div class="grow"><div class="field-label">${cardio ? 'Level' : 'Weight'} <span>${cardio ? '(optional)' : data.unit}</span></div>
@@ -491,18 +488,39 @@ function renderLogging(s) {
         <select id="rir" style="width:auto">${['', 0, 1, 2, 3, 4, '5+'].map(v => `<option value="${v}" ${String(draft.rir) === String(v) ? 'selected' : ''}>${v === '' ? 'Not recorded' : v}</option>`).join('')}</select></div>`}
       <button class="primary big" id="log" style="margin-top:16px">✓&nbsp; ${draft.editIndex !== null ? 'Save set' : 'Log set'}</button>
       ${draft.editIndex !== null ? `<div class="row" style="margin-top:8px"><button class="grow outline" id="cancelEdit">Cancel</button><button class="grow outline danger" id="delSet">Delete set</button></div>` : ''}
-      ${next ? `<div class="navrow" id="next"><span>Next: ${esc(ex(next.exId).name)}</span><span>›</span></div>` : `<div class="navrow" id="finish2"><span>That's the last one. Finish session</span><span>›</span></div>`}
-      <label class="field" for="notes">Session notes</label>
-      <textarea id="notes" rows="2" placeholder="How did it feel? Any changes?">${esc(s.notes)}</textarea>
-    </div>
+      ${s.entries[i + 1] ? `<div class="navrow" id="next"><span>Next: ${esc(ex(s.entries[i + 1].exId).name)}</span><span>›</span></div>` : `<div class="navrow" id="finish2"><span>That's the last one. Finish session</span><span>›</span></div>`}
+    </div>`;
+  };
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:12px"><button class="icon" id="back" aria-label="Back">‹</button>
+      <div class="grow"><div class="eyebrow">${prettyDay(s.date)} · ${done} of ${s.entries.length} done</div><h2>${esc(s.dayName)}</h2></div>
+      <button class="soft" id="finish">Finish</button></div>
+    ${s.entries.length ? `<div class="muted tiny" style="margin-top:6px">Tap an exercise to log it. Press and hold to move it.</div>` : `<div class="empty">No exercises yet.</div>`}
+    <div id="exlist">${s.entries.map(row).join('')}</div>
+    <button class="outline big" id="addEx" style="margin-top:4px">+ Add an exercise</button>
+    <div class="card"><label class="field" for="notes" style="margin-top:0">Session notes</label>
+      <textarea id="notes" rows="2" placeholder="How did it feel? Any changes?">${esc(s.notes)}</textarea></div>
     <div class="center" style="margin:8px 0 20px"><button class="link danger" id="discard">Delete this session</button></div>`;
 
   const rerender = () => { save(); render(); };
-  const go = i => { s.focus = i; draft = null; rerender(); window.scrollTo(0, 0); };
+  const openAt = i => { s.focus = i; draft = null; rerender(); const el = $('#openex'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   $('#back').onclick = () => { s.open = false; draft = null; rerender(); };
-  $$('[data-go]').forEach(b => b.onclick = () => go(+b.dataset.go));
-  $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [] }); go(s.entries.length - 1); });
+  $$('[data-tap]').forEach(h => h.onclick = () => openAt(+h.dataset.tap === s.focus ? -1 : +h.dataset.tap));
+  $$('.excard:not(.open) .expeek').forEach(pk => pk.onclick = () => openAt(+pk.parentNode.dataset.pk));
+  // Hold an exercise's name row to drag it into a new order; the open one stays open
+  makeSortable($('#exlist'), keys => {
+    const cur = s.entries[s.focus];
+    s.entries = keys.map(k => s.entries[+k]);
+    s.focus = cur ? s.entries.indexOf(cur) : -1; if (draft) draft.fi = s.focus;
+    rerender();
+  }, '.exhead');
+  $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [] }); openAt(s.entries.length - 1); });
+  $('#finish').onclick = () => openFinish(s);
+  $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
+  $('#discard').onclick = () => { if (confirm('Delete this whole session? Nothing from it will be saved.')) { data.current = null; draft = null; rerender(); } };
+  if (!e) return;
   $('#menu').onclick = () => openExerciseMenu(s, fi);
+  const swap = !e.swappedFrom && lastSwapFor(e.exId, s.id);
   if ($('#reswap')) $('#reswap').onclick = () => { s.entries[fi] = { exId: swap.exId, target: e.target, swappedFrom: e.exId, sets: [] }; draft = null; rerender(); };
   $('#dw').oninput = ev => draft.w = num(ev.target.value);
   $('#dr').oninput = ev => draft.r = num(ev.target.value);
@@ -522,11 +540,8 @@ function renderLogging(s) {
   $$('[data-edit]').forEach(b => b.onclick = () => { const st = e.sets[+b.dataset.edit]; draft = { fi, w: st.w, r: st.r, warm: !!st.warm, rir: st.rir ?? '', editIndex: +b.dataset.edit }; render(); });
   if ($('#cancelEdit')) $('#cancelEdit').onclick = () => { draft = null; render(); };
   if ($('#delSet')) $('#delSet').onclick = () => { e.sets.splice(draft.editIndex, 1); draft = null; rerender(); };
-  if ($('#next')) $('#next').onclick = () => go(fi + 1);
-  $('#finish').onclick = () => openFinish(s);
+  if ($('#next')) $('#next').onclick = () => openAt(fi + 1);
   if ($('#finish2')) $('#finish2').onclick = () => openFinish(s);
-  $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
-  $('#discard').onclick = () => { if (confirm('Delete this whole session? Nothing from it will be saved.')) { data.current = null; draft = null; rerender(); } };
 }
 
 // A finished session opened from History: simple list editing
@@ -790,6 +805,15 @@ function aiTargetFor(exId, excludeId) {
   const t = reportTargets(s.ai.text)[ex(exId).name.trim().toLowerCase()];
   return t ? { date: s.date, text: t } : null;
 }
+// The "Next time" advice from a session's AI report, as one line
+function nextTimeLine(sess) {
+  if (!sess || !sess.ai) return '';
+  const body = splitScore(sess.ai.text).body;
+  let m = body.match(/\**Next time:?\**:?\s*(.+)/i);
+  if (m && m[1].trim()) return m[1].replace(/\*\*/g, '').trim();
+  m = body.match(/#+\s*Next time\s*\n([\s\S]*?)(\n#|$)/i);
+  return m ? m[1].split('\n').map(l => l.replace(/^\s*[-*]\s*/, '').replace(/\*\*/g, '').trim()).filter(Boolean).slice(0, 3).join('; ') : '';
+}
 function splitScore(text) {
   text = (text || '').replace(TARGETS_RE, '');
   const m = text.match(/^\s*\**Score:?\**\s*(\d{1,2})\s*\/\s*10\**\s*\n?/i);
@@ -966,7 +990,7 @@ function openExerciseMenu(s, ei) {
       }, x.muscle);
       if (a === 'up' && ei > 0) { s.entries.splice(ei - 1, 0, s.entries.splice(ei, 1)[0]); s.focus = ei - 1; draft = null; save(); render(); }
       if (a === 'down' && ei < s.entries.length - 1) { s.entries.splice(ei + 1, 0, s.entries.splice(ei, 1)[0]); s.focus = ei + 1; draft = null; save(); render(); }
-      if (a === 'remove' && (!e.sets.length || confirm('This exercise has logged sets. Remove it anyway?'))) { s.entries.splice(ei, 1); s.focus = Math.max(0, ei - 1); draft = null; save(); render(); }
+      if (a === 'remove' && (!e.sets.length || confirm('This exercise has logged sets. Remove it anyway?'))) { s.entries.splice(ei, 1); s.focus = -1; draft = null; save(); render(); }
     });
   });
 }
@@ -1367,11 +1391,12 @@ function wireWeightCard() {
 }
 
 // ---------- Press-and-hold to reorder cards ----------
-function makeSortable(container, onDone) {
+function makeSortable(container, onDone, handle) {
   let timer = null, drag = null, sx = 0, sy = 0, scroller = null;
   const items = () => [...container.querySelectorAll(':scope > [data-pk]')];
   const point = e => e.touches ? e.touches[0] : e;
   items().forEach(card => {
+    const grip = handle ? card.querySelector(handle) || card : card;
     const press = e => {
       if (drag || (e.button != null && e.button !== 0)) return;
       const p = point(e); sx = p.clientX; sy = p.clientY;
@@ -1379,13 +1404,13 @@ function makeSortable(container, onDone) {
     };
     const wiggle = e => { if (!drag && timer) { const p = point(e); if (Math.hypot(p.clientX - sx, p.clientY - sy) > 10) { clearTimeout(timer); timer = null; } } };
     const release = () => { clearTimeout(timer); timer = null; };
-    card.addEventListener('touchstart', press, { passive: true });
-    card.addEventListener('touchmove', wiggle, { passive: true });
-    card.addEventListener('touchend', release);
-    card.addEventListener('mousedown', press);
-    card.addEventListener('mousemove', wiggle);
-    card.addEventListener('mouseup', release);
-    card.addEventListener('contextmenu', e => e.preventDefault());
+    grip.addEventListener('touchstart', press, { passive: true });
+    grip.addEventListener('touchmove', wiggle, { passive: true });
+    grip.addEventListener('touchend', release);
+    grip.addEventListener('mousedown', press);
+    grip.addEventListener('mousemove', wiggle);
+    grip.addEventListener('mouseup', release);
+    grip.addEventListener('contextmenu', e => e.preventDefault());
   });
   const natural = el => el.getBoundingClientRect().top - (drag ? drag.offset : 0);
   function begin(card, y) {
