@@ -346,7 +346,8 @@ function renderGym() {
   const plan = activePlan(), sug = suggestDay();
   const wk = weekStart();
   const weekSessions = finishedSessions().filter(s => s.date >= wk);
-  const planned = plan.days.filter(d => !d.optional).length;
+  const planCount = plan.days.filter(d => !d.optional).length;
+  const planned = data.weekTarget || planCount;
   const sets = weekSessions.reduce((n, s) => n + workingCount(s), 0);
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   const days = sug ? [sug, ...plan.days.filter(d => d.id !== sug.id)] : plan.days;
@@ -355,8 +356,8 @@ function renderGym() {
     <h1>Make every set count<span class="dot">.</span></h1>
     <div class="muted">${esc(plan.name)}</div>
     <div class="card stats">
-      <div><div class="eyebrow">Sessions this week</div>
-        <div><span class="big-num">${weekSessions.length}</span> <span class="muted">/ ${planned} planned</span></div>
+      <div id="wkTarget" style="cursor:pointer"><div class="eyebrow">Sessions this week ✎</div>
+        <div><span class="big-num">${weekSessions.length}</span> <span class="muted">/ ${planned} ${data.weekTarget ? 'target' : 'planned'}</span></div>
         <div class="bars">${Array.from({ length: Math.max(planned, weekSessions.length) }, (_, i) => `<span class="${i < weekSessions.length ? 'on' : ''}"></span>`).join('')}</div></div>
       <div><div class="eyebrow">Working sets this week</div>
         <div><span class="big-num">${sets}</span> <span class="muted">set${sets === 1 ? "" : "s"}</span></div>
@@ -381,6 +382,19 @@ function renderGym() {
           : `<div class="muted small" style="margin-top:12px">↺ No ${esc(d.name)} session logged yet.</div>`}
       </div>`; }).join('')}
     <button class="outline big" data-start="">+ Freestyle session</button>`;
+  $('#wkTarget').onclick = () => {
+    let n = planned;
+    sheet(`<h2>Sessions per week</h2>
+      <div class="muted small" style="margin-bottom:12px">How many sessions you're aiming for each week. Your plan has ${planCount}.</div>
+      <div class="stepper"><button data-d="-1">−</button><input type="number" inputmode="numeric" id="wt" value="${n}"><button data-d="1">+</button></div>
+      <button class="primary big" id="wtSave" style="margin-top:14px">Save</button>
+      ${data.weekTarget ? `<button class="outline big" id="wtReset" style="margin-top:10px">Go back to my plan (${planCount})</button>` : ''}`, el => {
+      const inp = el.querySelector('#wt');
+      el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { inp.value = Math.min(14, Math.max(1, (parseInt(inp.value) || 0) + +b.dataset.d)); });
+      el.querySelector('#wtSave').onclick = () => { const v = Math.min(14, Math.max(1, parseInt(inp.value) || 0)); data.weekTarget = v === planCount ? null : v; save(); closeSheet(); render(); };
+      const r = el.querySelector('#wtReset'); if (r) r.onclick = () => { data.weekTarget = null; save(); closeSheet(); render(); };
+    });
+  };
   if ($('#resume')) $('#resume').onclick = () => { data.current.open = true; save(); render(); window.scrollTo(0, 0); };
   $$('[data-start]').forEach(b => b.onclick = () => {
     if (data.current && workingCount(data.current) && !confirm(`You have an unfinished ${data.current.dayName}. Throw it away and start a new session?`)) return;
