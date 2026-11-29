@@ -317,18 +317,24 @@ const activePlan = () => data.plans.find(p => p.id === data.activePlanId) || dat
 // ---------- History lookups ----------
 const finishedSessions = () => data.sessions.filter(s => s.finished).sort((a, b) => b.date.localeCompare(a.date));
 const working = sets => sets.filter(s => !s.warm);
+function sessionById(id) { return (data.current && data.current.id === id) ? data.current : data.sessions.find(s => s.id === id); }
 function lastFor(exId, excludeId) {
-  for (const s of finishedSessions()) {
-    if (s.id === excludeId) continue;
-    const e = s.entries.find(e => e.exId === exId && e.sets.length);
-    if (e) return { date: s.date, sets: e.sets };
-  }
-  return null;
+  const cur = excludeId && sessionById(excludeId), dayId = cur && cur.dayId;
+  const find = same => {
+    for (const s of finishedSessions()) {
+      if (s.id === excludeId || (same && s.dayId !== dayId)) continue;
+      const e = s.entries.find(e => e.exId === exId && e.sets.length);
+      if (e) return { date: s.date, sets: e.sets, from: s.dayName, same };
+    }
+    return null;
+  };
+  return (dayId && find(true)) || find(false);
 }
 function lastSwapFor(exId, excludeId) {
   const last = lastFor(exId, excludeId);
+  const cur = excludeId && sessionById(excludeId), dayId = cur && cur.dayId;
   for (const s of finishedSessions()) {
-    if (s.id === excludeId) continue;
+    if (s.id === excludeId || (dayId && s.dayId !== dayId)) continue;
     if (last && s.date <= last.date) return null;
     const e = s.entries.find(e => e.swappedFrom === exId && e.sets.length);
     if (e) return { date: s.date, exId: e.exId, sets: e.sets };
@@ -364,11 +370,18 @@ function sessionQueue() {
 function suggestDay() { return sessionQueue()[0] || null; }
 
 // ---------- Sessions ----------
+function startingExercises(day) {
+  const planTarget = id => { const it = day.items.find(it => it.exId === id); return it ? `${it.sets} × ${it.reps}` : ''; };
+  const prev = finishedSessions().find(s => s.dayId === day.id && s.entries.some(e => e.sets.length));
+  if (!prev) return day.items.map(it => ({ exId: it.exId, target: planTarget(it.exId), sets: [] }));
+  const seen = new Set();
+  return prev.entries.filter(e => e.sets.length && !seen.has(e.exId) && seen.add(e.exId)).map(e => ({ exId: e.exId, target: planTarget(e.exId), sets: [] }));
+}
 function startSession(day) {
   data.current = {
     id: uid(), date: todayStr(), dayId: day ? day.id : null, dayName: day ? day.name : 'Freestyle',
     notes: '', effort: null, finished: false, focus: -1,
-    entries: day ? day.items.map(it => ({ exId: it.exId, target: `${it.sets} × ${it.reps}`, sets: [] })) : []
+    entries: day ? startingExercises(day) : []
   };
   save(); render(); window.scrollTo(0, 0);
 }
@@ -506,14 +519,14 @@ function renderLogging(s) {
         <div class="grow"><div class="exname">${esc(xx.name)}</div>
           <div class="muted small">${n ? `${n} set${n === 1 ? '' : 's'} logged` : en.target ? 'Plan ' + esc(en.target) : esc(xx.muscle)}${en.swappedFrom ? ` · instead of ${esc(ex(en.swappedFrom).name)}` : ''}</div></div>
         <span class="muted chev">${open ? '⌃' : '⌄'}</span></div>`;
-    const peek = `<div class="expeek">${last ? `<div><span class="muted">Last ·</span> ${esc(setsText(en.exId, last.sets))}</div>` : `<div class="muted">First time</div>`}
+    const peek = `<div class="expeek">${last ? `<div><span class="muted">Last${last.same === false && s.dayId ? ` (${esc(last.from)})` : ''} ·</span> ${esc(setsText(en.exId, last.sets))}</div>` : `<div class="muted">First time</div>`}
         ${aim ? `<div><span class="lime">✦ Aim ·</span> ${esc(aim.text)}</div>` : ''}</div>`;
     if (!open) return `<div class="excard" data-pk="${i}">${head}${peek}</div>`;
     const swap = !en.swappedFrom && lastSwapFor(en.exId, s.id), best = bestFor(en.exId);
     let workN = 0;
     return `<div class="excard open" data-pk="${i}" id="openex">${head}
       <div class="row" style="margin-top:4px"><div class="muted small grow">${esc(xx.muscle)}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div><button class="link" id="menu">Swap or move</button><button class="link danger" id="rmEx" style="margin-left:16px">Remove</button></div>
-      <div class="lasttime">${last ? `Last time · ${prettyDate(last.date)}<br><b>${esc(setsText(en.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
+      <div class="lasttime">${last ? `Last time · ${prettyDate(last.date)}${last.same === false && s.dayId ? ` · in ${esc(last.from)}` : ''}<br><b>${esc(setsText(en.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
       ${aim ? `<div class="lasttime aim"><span class="lime">✦ Aim for</span> · from the AI report<br><b>${esc(aim.text)}</b></div>` : ''}
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
       ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="logged" data-edit="${si}">
