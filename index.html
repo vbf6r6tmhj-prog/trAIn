@@ -119,6 +119,21 @@
   .mfill { height: 100%; background: var(--lime); border-radius: 0 4px 4px 0; }
   .mval { text-align: right; }
   details summary { cursor: pointer; }
+  .ai { border-color: #4b5a37; }
+  .ai-wait { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--muted); }
+  .ai-wait .pulse { width: 12px; height: 12px; border-radius: 50%; background: var(--lime); flex: none; animation: aipulse 1.2s ease-in-out infinite; }
+  @keyframes aipulse { 50% { opacity: .25; } }
+  .score { font-size: 34px; font-weight: 800; color: var(--lime); line-height: 1; }
+  .score span { font-size: 15px; color: var(--muted); font-weight: 600; }
+  .md { margin-top: 6px; line-height: 1.5; }
+  .md h4 { margin: 16px 0 4px; font-size: 16px; }
+  .md p { margin: 6px 0; }
+  .md ul { margin: 4px 0; padding-left: 20px; }
+  .md li { margin: 3px 0; }
+  .mdtable { overflow-x: auto; margin: 8px 0; }
+  .mdtable table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  .mdtable th, .mdtable td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
+  .mdtable th { color: var(--muted); font-weight: 600; }
   .empty { text-align: center; color: var(--muted); padding: 32px 0; }
   .toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: .95; }
@@ -493,6 +508,7 @@ function renderEditPast(s) {
   if (!s) { editingId = null; return render(); }
   $('#app').innerHTML = `
     <div class="row" style="margin-top:12px"><button class="icon" id="back">‹</button><div class="grow"><div class="eyebrow">Past session</div><h2>${esc(s.dayName)}</h2></div></div>
+    ${aiCardHtml(s.id, 'Session report', s.ai, 'session report')}
     <div class="card"><label class="field" style="margin-top:0">Date</label><input type="date" id="sdate" value="${s.date}">
       ${s.effort ? `<div class="muted small" style="margin-top:10px">Effort ${s.effort}/10</div>` : ''}</div>
     ${s.entries.map((e, ei) => `<div class="card"><div class="row"><h3 class="grow">${esc(ex(e.exId).name)}</h3><button class="icon danger" data-delex="${ei}">✕</button></div>
@@ -505,6 +521,7 @@ function renderEditPast(s) {
     <div class="card"><label class="field" style="margin-top:0">Notes</label><textarea id="notes" rows="2">${esc(s.notes)}</textarea></div>
     <div class="center" style="margin:8px 0 20px"><button class="link danger" id="del">Delete this session</button></div>`;
   const rerender = () => { save(); render(); };
+  wireAiCard(s.id, () => sessionPrompt(s), r => { s.ai = r; }, { search: 2 });
   $('#back').onclick = () => { editingId = null; tab = 'history'; render(); };
   $('#sdate').onchange = ev => { if (ev.target.value) { s.date = ev.target.value; save(); } };
   $$('input[data-k]').forEach(i => i.oninput = ev => { s.entries[i.dataset.e].sets[i.dataset.s][i.dataset.k] = num(ev.target.value); save(); });
@@ -515,6 +532,208 @@ function renderEditPast(s) {
   $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
   $('#del').onclick = () => { if (confirm('Delete this session for good?')) { data.sessions = data.sessions.filter(x => x.id !== s.id); editingId = null; tab = 'history'; rerender(); } };
 }
+
+// ---------- AI coach ----------
+// Talks to Claude directly from the phone using Jonny's own key. The key is kept on this phone only
+// (separately from workout data, so it never goes into a backup file).
+const AI_KEY = 'train-ai-key';
+const AI_MODEL = 'claude-opus-5-5';
+const aiKey = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch (e) { return ''; } };
+const aiBusy = {};   // id -> true while a report is being written
+
+const COACH_BRIEF = `You are the coach inside trAIn, a gym log app used by one person, Jonny (UK, uses kg).
+Goals: upper-body muscle and strength while losing fat. Legs are a lower priority but should still get adequate training. Weighted dips are a favourite exercise.
+History of rotator-cuff and lower-back trouble: bear this in mind when suggesting exercises or loads.
+Rules:
+- Base everything on the logged numbers. Never assume effort, closeness to failure, warm-ups, technique, recovery, or that two machines are equivalent. If something matters and isn't logged, say it's unknown and ask about it.
+- Sets marked (warm-up) are warm-ups; all other sets are working sets. An "effort x/10" is Jonny's own rating of the whole session, if given.
+- Exercise names and muscle groups come from the app. Each exercise is counted towards one main muscle only.
+- Where it helps, check current evidence-based guidance (for example weekly sets per muscle, rep ranges, progression) with web search, and say briefly what it says. Don't overdo searching.
+- Write in plain, friendly UK English. Be direct and specific. No waffle, no motivational filler.
+- Use short markdown: "##" headings, "-" bullet points, **bold**, and simple "|" tables only.`;
+
+function planText() {
+  const p = activePlan();
+  return `Current plan "${p.name}":\n` + p.days.map(d => `- ${d.weekday >= 0 ? WEEKDAYS[d.weekday] : 'Any day'}${d.optional ? ' (optional)' : ''}: ${d.name}: ` +
+    d.items.map(it => `${ex(it.exId).name} ${it.sets}x${it.reps}`).join(', ')).join('\n') +
+    `\nWeekly target: ${data.weekTarget || p.days.filter(d => !d.optional).length} sessions.`;
+}
+function sessionText(s) {
+  const lines = [`${prettyDay(s.date)} ${s.date}: ${s.dayName}${s.effort ? ` (effort ${s.effort}/10)` : ''}`];
+  s.entries.forEach(e => {
+    const x = ex(e.exId);
+    const sets = e.sets.map(st => x.type === 'cardio' ? `${st.w || '?'} min${st.r ? ' / ' + st.r : ''}` : `${st.w === '' ? '?' : st.w}kg x ${st.r === '' ? '?' : st.r}${st.warm ? ' (warm-up)' : ''}${st.rir !== '' && st.rir != null ? ` RIR ${st.rir}` : ''}`);
+    lines.push(`- ${x.name} [${x.muscle}]${e.swappedFrom ? ` (instead of ${ex(e.swappedFrom).name})` : ''}: ${sets.join(', ') || 'no sets'}`);
+  });
+  if (s.notes) lines.push(`Notes: ${s.notes}`);
+  return lines.join('\n');
+}
+function setsByMuscle(list) {
+  const m = {};
+  list.forEach(s => s.entries.forEach(e => { const k = ex(e.exId).muscle; m[k] = (m[k] || 0) + working(e.sets).length; }));
+  return Object.entries(m).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
+}
+
+function sessionPrompt(s) {
+  const all = finishedSessions();
+  const prev = all.find(x => x.id !== s.id && x.date < s.date && (s.dayId ? x.dayId === s.dayId : x.dayName === s.dayName));
+  const wk = weekOf(s.date);
+  const week = all.filter(x => weekOf(x.date) === wk && x.date <= s.date).reverse();
+  return `${planText()}
+
+Sessions so far in the week starting ${prettyDate(wk)} (this one is the last):
+${week.map(sessionText).join('\n\n')}
+
+Working sets per muscle this week so far: ${setsByMuscle(week)}
+
+The previous ${s.dayName} session, for comparison:
+${prev ? sessionText(prev) : 'None logged.'}
+
+Write a short report on the ${s.dayName} session on ${prettyDay(s.date)}.
+Start with exactly one line "Score: N/10" (a whole number), judging the session on exercise selection, volume and recorded progression only.
+Then these sections, kept short:
+## In a sentence
+## Versus last time
+(compare exercise by exercise with the previous ${s.dayName}; say what went up, held or dropped)
+## Where you are this week
+(where this sits in the weekly split, what's done and what's still to come)
+## Next time
+(2-4 specific targets, with weights and reps)
+## Questions
+(only if something important isn't logged; otherwise leave this section out)`;
+}
+
+function weekPrompt(wk) {
+  const all = finishedSessions();
+  const week = all.filter(x => weekOf(x.date) === wk).reverse();
+  const pw = new Date(wk + 'T12:00:00'); pw.setDate(pw.getDate() - 7); const prevWk = dstr(pw);
+  const prevWeek = all.filter(x => weekOf(x.date) === prevWk).reverse();
+  const lastReview = (data.reviews || {})[prevWk];
+  return `${planText()}
+
+THIS WEEK (starting ${prettyDate(wk)}), ${week.length} session(s):
+${week.map(sessionText).join('\n\n') || 'None.'}
+Working sets per muscle: ${setsByMuscle(week)}
+
+PREVIOUS WEEK (starting ${prettyDate(prevWk)}), ${prevWeek.length} session(s):
+${prevWeek.map(sessionText).join('\n\n') || 'None logged.'}
+Working sets per muscle: ${setsByMuscle(prevWeek)}
+${lastReview ? `\nLast week's review said (for continuity):\n${lastReview.text.slice(0, 3000)}\n` : ''}
+Write the weekly review for the week starting ${prettyDate(wk)}.
+Start with exactly one line "Score: N/10" (a whole number) for the week overall.
+Then:
+## This week at a glance
+(a compact table: one row per exercise, showing the best working set this week and last week)
+## Programme design: N/10
+(with reasons: balance across muscles, weekly sets against evidence-based ranges, fit with the goals)
+## Progression: N/10
+(with reasons, exercise by exercise where it matters)
+## Effort, technique and recovery
+(unscored unless reported; say what's unknown)
+## Wins
+## Watch-outs
+## Next week
+(specific changes and targets, with weights and reps)`;
+}
+
+async function aiAsk(prompt, opts = {}) {
+  const key = aiKey();
+  if (!key) throw new Error('Add your AI key in Settings first.');
+  if (!navigator.onLine) throw new Error("You're offline. Try again when you have signal.");
+  const messages = [{ role: 'user', content: prompt }];
+  const tools = opts.search ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: opts.search }] : undefined;
+  let out = '', usage = { in: 0, out: 0, searches: 0 };
+  for (let turn = 0; turn < 4; turn++) {
+    let res;
+    try {
+      res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21',
+          'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, system: COACH_BRIEF, messages, ...(tools ? { tools } : {}) })
+      });
+    } catch (e) { throw new Error("Couldn't reach the AI. Check your signal and try again."); }
+    let body = null; try { body = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const msg = body && body.error && body.error.message || '';
+      if (res.status === 401) throw new Error("The AI key wasn't accepted. Check it in Settings.");
+      if (res.status === 402 || /credit|billing/i.test(msg)) throw new Error('Your AI account is out of credit. Top up at console.anthropic.com.');
+      if (res.status === 429) throw new Error('Too many requests just now. Wait a minute and try again.');
+      if (res.status >= 500) throw new Error('The AI is busy right now. Try again in a minute.');
+      throw new Error('The AI said: ' + (msg || 'error ' + res.status));
+    }
+    const u = body.usage || {};
+    usage.in += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    usage.out += u.output_tokens || 0;
+    usage.searches += (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
+    out += (body.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    if (body.stop_reason === 'refusal') throw new Error("The AI declined to write this one. Try again.");
+    if (body.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: body.content }); out = ''; continue; }
+    break;
+  }
+  if (!out.trim()) throw new Error('The AI sent back an empty reply. Try again.');
+  // Opus 5.5 list price: $4 per million input tokens, $20 per million output, $10 per 1,000 searches
+  const cost = usage.in * 4e-6 + usage.out * 20e-6 + usage.searches * 0.01;
+  return { text: out.trim(), at: new Date().toISOString(), cost: Math.round(cost * 1000) / 1000 };
+}
+
+// Very small markdown renderer for the report text (headings, bullets, bold, tables)
+function md(text) {
+  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>');
+  const lines = text.replace(/\r/g, '').split('\n'); let html = '', i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^\s*\|/.test(l)) {
+      const rows = []; while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(lines[i++]);
+      const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const body = rows.filter(r => !/^\s*\|?[\s:|-]+\|?\s*$/.test(r));
+      html += `<div class="mdtable"><table>${body.map((r, k) => `<tr>${cells(r).map(c => k ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join('')}</tr>`).join('')}</table></div>`;
+      continue;
+    }
+    if (/^\s*[-*•]\s+/.test(l)) {
+      const items = []; while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*[-*•]\s+/, ''));
+      html += `<ul>${items.map(t => `<li>${inline(t)}</li>`).join('')}</ul>`; continue;
+    }
+    const h = l.match(/^#{1,4}\s+(.*)/);
+    if (h) html += `<h4>${inline(h[1])}</h4>`;
+    else if (l.trim()) html += `<p>${inline(l)}</p>`;
+    i++;
+  }
+  return html;
+}
+function splitScore(text) {
+  const m = text.match(/^\s*\**Score:?\**\s*(\d{1,2})\s*\/\s*10\**\s*\n?/i);
+  return m ? { score: +m[1], body: text.slice(m[0].length) } : { score: null, body: text };
+}
+
+// The report card shown on a past session, and the weekly review card on Progress
+function aiCardHtml(id, title, report, what) {
+  if (aiBusy[id]) return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div><div class="ai-wait"><span class="pulse"></span>Writing your ${what}… this takes up to a minute.</div></div>`;
+  if (report) {
+    const { score, body } = splitScore(report.text);
+    return `<div class="card ai"><div class="row"><div class="grow"><div class="eyebrow lime">✦ ${title}</div></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}</div>
+      <div class="md">${md(body)}</div>
+      <div class="row" style="margin-top:10px"><span class="muted tiny grow">Written ${prettyDate(report.at.slice(0, 10))}${report.cost != null ? ` · cost about $${report.cost.toFixed(2)}` : ''}</span><button class="link" data-ai-go="${id}">Rewrite</button></div></div>`;
+  }
+  return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div>
+    ${aiKey() ? `<button class="primary big" data-ai-go="${id}" style="margin-top:12px">Write my ${what}</button>`
+      : `<p class="muted small">Add your AI key in Settings to get this in the app, or copy it into Claude or ChatGPT yourself.</p>`}
+    <button class="link" data-ai-copy="${id}" style="margin-top:8px">Copy for Claude or ChatGPT</button></div>`;
+}
+function wireAiCard(id, promptFn, store, opts) {
+  $$(`[data-ai-go="${id}"]`).forEach(b => b.onclick = async () => {
+    aiBusy[id] = true; render();
+    try { store(await aiAsk(promptFn(), opts)); save(); toast('Report ready'); }
+    catch (e) { toast(e.message); alertBox(e.message); }
+    finally { delete aiBusy[id]; render(); }
+  });
+  $$(`[data-ai-copy="${id}"]`).forEach(b => b.onclick = async () => {
+    const text = COACH_BRIEF + '\n\n' + promptFn();
+    try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into Claude or ChatGPT'); }
+    catch (e) { sheet(`<h2>Copy this</h2><p class="muted small">Select all and copy, then paste into Claude or ChatGPT.</p><textarea rows="10" readonly>${esc(text)}</textarea>`); }
+  });
+}
+function alertBox(msg) { sheet(`<h2>No report this time</h2><p>${esc(msg)}</p><button class="primary big" data-x>OK</button>`, el => { $('[data-x]', el).onclick = closeSheet; }); }
 
 // ---------- Bottom sheets ----------
 function sheet(html, wire) {
@@ -601,7 +820,8 @@ function openFinish(s) {
       s.entries = s.entries.filter(e => e.sets.length);
       delete s.open; delete s.focus; s.finished = true;
       data.sessions.push(s); data.current = null; draft = null; save(); closeSheet();
-      toast('Session saved'); tab = 'history'; render(); window.scrollTo(0, 0);
+      toast('Session saved'); tab = 'gym'; editingId = s.id; render(); window.scrollTo(0, 0);
+      if (aiKey() && navigator.onLine) { const b = $(`[data-ai-go="${s.id}"]`); if (b) b.click(); }
     };
   });
 }
@@ -654,10 +874,12 @@ function renderProgress() {
   const perWeek = weeks.map(w => sessions.filter(s => weekOf(s.date) === w).length);
   const lastFull = weeks.slice().reverse().find(w => sessions.some(s => weekOf(s.date) === w));
 
+  const reviewWeek = lastFull;
   const cards = AREAS.map(a => ({ a, st: areaStats(a, sessions, weeks) })).filter(c => c.st.hist.length);
   $('#app').innerHTML = `
     <h1 style="margin-top:16px">Progress</h1>
     <div class="muted">${weeks.length} week${weeks.length === 1 ? '' : 's'} of training · ${sessions.length} sessions</div>
+    ${reviewWeek ? aiCardHtml('week-' + reviewWeek, `Weekly review · week of ${prettyDate(reviewWeek)}`, (data.reviews || {})[reviewWeek], 'weekly review') : ''}
     <div class="card">
       <div class="eyebrow">Sessions per week</div>
       ${barChart(weeks, perWeek, 'sessions')}
@@ -681,6 +903,7 @@ function renderProgress() {
       </div>`; }).join('')}
     <p class="muted tiny">Strength % uses an estimated 1-rep max from your best set (weight and reps combined), compared with the first time you logged each exercise, averaged across the exercises you did that week. Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
 
+  if (reviewWeek) wireAiCard('week-' + reviewWeek, () => weekPrompt(reviewWeek), r => { data.reviews = data.reviews || {}; data.reviews[reviewWeek] = r; }, { search: 3 });
   $$('.area').forEach(c => c.onclick = ev => {
     const r = ev.target.closest('[data-ex]');
     if (r) { progEx = r.dataset.ex; return openExerciseChart(); }
@@ -906,6 +1129,10 @@ function renderSettings() {
     <div class="card"><h3>Units</h3>
       <select id="unit" style="margin-top:10px"><option value="kg">Kilograms (kg)</option><option value="lb">Pounds (lb)</option></select>
       <p class="muted small">This only changes the label. It doesn't convert numbers you've already logged.</p></div>
+    <div class="card"><h3>✦ AI coach</h3>
+      <p class="muted small">Paste your key from console.anthropic.com (it starts sk-ant-). It stays on this phone only and is never included in backups. Each report is paid from your AI credit, usually a few cents.</p>
+      ${aiKey() ? `<div class="row" style="margin-top:6px"><span class="grow">Key saved <span class="muted">(…${esc(aiKey().slice(-4))})</span></span><button class="link danger" id="aiDel">Remove</button></div>`
+        : `<input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="primary big" id="aiSave" style="margin-top:10px">Save key</button>`}</div>
     <div class="card"><h3>Import past workouts</h3>
       <p class="muted small">Paste workout history that Claude has prepared for you, or pick the file. Sessions you already have are skipped, so importing twice is safe.</p>
       <textarea id="impText" rows="3" placeholder="Paste here"></textarea>
@@ -917,6 +1144,8 @@ function renderSettings() {
       <input type="file" id="file" accept=".json,application/json" hidden></div>
     <p class="muted center">${finishedSessions().length} session(s) saved</p>`;
   $('#unit').value = data.unit;
+  if ($('#aiSave')) $('#aiSave').onclick = () => { const k = $('#aiKey').value.trim(); if (!/^sk-ant-/.test(k)) return toast('That doesn’t look like a key. It should start sk-ant-'); try { localStorage.setItem(AI_KEY, k); } catch (e) {} toast('Key saved'); render(); };
+  if ($('#aiDel')) $('#aiDel').onclick = () => { if (confirm('Remove the AI key from this phone?')) { try { localStorage.removeItem(AI_KEY); } catch (e) {} render(); } };
   $('#unit').onchange = e => { data.unit = e.target.value; save(); toast('Saved'); };
   $('#exp').onclick = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
