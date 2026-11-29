@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens with no signal.
 // The app page is fetched fresh when online (so updates arrive), and the saved copy is used when offline.
-const CACHE = 'train-v5';
+const CACHE = 'train-v6';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       try {
-        const res = await Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 3000))]);
+        const res = await Promise.race([fetch(req.url, { cache: 'no-cache' }), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 3000))]);
         if (res.ok) cache.put('./index.html', res.clone());
         return res;
       } catch (err) {
