@@ -744,7 +744,7 @@ function aiCardHtml(id, title, report, what) {
     const { score, body } = splitScore(report.text);
     return `<div class="card ai"><div class="row"><div class="grow"><div class="eyebrow lime">✦ ${title}</div></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}</div>
       <div class="md">${md(body)}</div>
-      <div class="row" style="margin-top:10px"><span class="muted tiny grow">Written ${prettyDate(report.at.slice(0, 10))}${report.cost != null ? ` · cost about $${report.cost.toFixed(2)}` : ''}</span><button class="link" data-ai-go="${id}">Rewrite</button></div></div>`;
+      <div class="row" style="margin-top:10px"><span class="muted tiny grow">Written ${prettyDate(report.at.slice(0, 10))}${report.cost != null ? ` · cost about $${report.cost.toFixed(2)}` : ''}</span><button class="link" data-ai-ask="${id}" style="margin-right:14px">Ask about this</button><button class="link" data-ai-go="${id}">Rewrite</button></div></div>`;
   }
   return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div>
     ${aiKey() ? `<button class="primary big" data-ai-go="${id}" style="margin-top:12px">Write my ${what}</button>`
@@ -758,6 +758,7 @@ function wireAiCard(id, promptFn, store, opts) {
     catch (e) { alertBox(e.message); }
     finally { delete aiBusy[id]; render(); }
   });
+  $$(`[data-ai-ask="${id}"]`).forEach(b => b.onclick = () => { const r = allReports().find(x => x.key === id || x.key === 's-' + id); if (r) askAbout(r); });
   $$(`[data-ai-copy="${id}"]`).forEach(b => b.onclick = async () => {
     const text = COACH_BRIEF + '\n\n' + promptFn();
     try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into Claude or ChatGPT'); }
@@ -768,44 +769,105 @@ function alertBox(msg) { sheet(`<h2>No report this time</h2><p style="white-spac
 
 // ---------- Coach chat ----------
 let chatBusy = false;
+let coachView = 'chat';   // chat | reports | chats
+function allReports() {
+  const list = [];
+  Object.entries(data.reviews || {}).forEach(([wk, r]) => list.push({ key: 'week-' + wk, kind: 'Weekly review', title: `Week of ${prettyDate(wk)}`, date: wk, sort: wk + 'Z', r }));
+  finishedSessions().filter(s => s.ai).forEach(s => list.push({ key: 's-' + s.id, kind: 'Session report', title: `${s.dayName} · ${prettyDay(s.date)}`, date: s.date, sort: s.date, r: s.ai }));
+  return list.sort((a, b) => b.sort.localeCompare(a.sort));
+}
 function coachContext() {
   const all = finishedSessions();
   const since = new Date(); since.setDate(since.getDate() - 35);
   const recent = all.filter(s => s.date >= dstr(since)).reverse();
   const weeks = [...new Set(recent.map(s => weekOf(s.date)))];
-  const reviews = data.reviews || {};
-  const lastRevWk = Object.keys(reviews).sort().pop();
+  const reps = allReports();
+  const weekly = reps.filter(r => r.kind === 'Weekly review').slice(0, 2);
+  const sess = reps.filter(r => r.kind === 'Session report').slice(0, 5);
+  const about = data.chatAbout;
   return `${COACH_BRIEF}
 
-You are now chatting with Jonny in the app's Coach tab. Answer his questions about his training, programme structure, exercises and progress. Keep answers short and practical unless he asks for detail. Use web search when a question needs evidence, and name sources briefly. Today is ${prettyDay(todayStr())} ${todayStr()}.
-
+You are now chatting with Jonny in the app's Coach tab. Answer his questions about his training, programme structure, exercises, progress and the reports below. Keep answers short and practical unless he asks for detail. Use web search when a question needs evidence, and name sources briefly. Today is ${prettyDay(todayStr())} ${todayStr()}.
+${about ? `\nThis chat is about this report, which Jonny opened from his report history:\n--- ${about.title} ---\n${about.text.slice(0, 6000)}\n---\n` : ''}
 ${planText()}
 
 ${weightText()}
 
 His logged sessions from the last 5 weeks (${all.length} sessions logged in total):
 ${weeks.map(w => `Week starting ${prettyDate(w)}:\n` + recent.filter(s => weekOf(s.date) === w).map(sessionText).join('\n\n')).join('\n\n') || 'None yet.'}
-${lastRevWk ? `\nHis latest weekly review (week of ${prettyDate(lastRevWk)}):\n${reviews[lastRevWk].text.slice(0, 4000)}` : ''}`;
+${weekly.map(r => `\nWeekly review, ${r.title}:\n${r.r.text.slice(0, 3500)}`).join('\n')}
+${sess.map(r => `\nSession report, ${r.title}:\n${r.r.text.slice(0, 1500)}`).join('\n')}`;
+}
+function archiveChat() {
+  if (data.chat && data.chat.some(m => m.role === 'user')) {
+    data.chats = data.chats || [];
+    const first = data.chat.find(m => m.role === 'user');
+    data.chats.unshift({ id: uid(), at: data.chatStarted || new Date().toISOString(), title: data.chatAbout ? `About: ${data.chatAbout.title}` : first.text.slice(0, 80), messages: data.chat, about: data.chatAbout || null });
+  }
+  data.chat = []; data.chatAbout = null; data.chatStarted = null;
+}
+function askAbout(rep) {
+  archiveChat();
+  data.chatAbout = { title: `${rep.kind}, ${rep.title}`, text: rep.r.text };
+  data.chatStarted = new Date().toISOString();
+  save(); closeSheet(); tab = 'coach'; coachView = 'chat'; editingId = null; render(); window.scrollTo(0, 0);
+  setTimeout(() => { const i = $('#chatIn'); if (i) i.focus(); }, 50);
+}
+function openReport(rep) {
+  const { score, body } = splitScore(rep.r.text);
+  sheet(`<div class="row"><div class="grow"><div class="eyebrow lime">✦ ${rep.kind}</div><h2>${esc(rep.title)}</h2></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}<button class="icon" data-x>✕</button></div>
+    <div class="md" style="max-height:55vh;overflow:auto">${md(body)}</div>
+    <button class="primary big" id="askRep" style="margin-top:12px">Ask the coach about this</button>`, el => {
+    $('[data-x]', el).onclick = closeSheet;
+    $('#askRep', el).onclick = () => askAbout(rep);
+  });
 }
 
 function renderCoach() {
   data.chat = data.chat || [];
-  const msgs = data.chat;
+  const msgs = data.chat, reps = allReports(), chats = data.chats || [];
   const starters = ['Is my weekly volume right for my goals?', 'How should I progress my weighted dips?', 'Is my split well balanced?', 'What would you change about Upper A?'];
-  $('#app').innerHTML = `
-    <div class="row" style="margin-top:16px"><h1 class="grow">Coach<span class="dot">.</span></h1>${msgs.length ? '<button class="link" id="chatClear">New chat</button>' : ''}</div>
-    <div class="muted small">Ask anything about your training. The coach can see your plan and the last 5 weeks of workouts.</div>
-    ${!aiKey() ? `<div class="card"><p>Add your AI key in <b>Settings</b> to use the coach.</p></div>` : ''}
+  const seg = `<div class="row" style="margin-top:10px;gap:8px">
+      <button class="chip ${coachView === 'chat' ? 'on' : ''}" data-cv="chat">Chat</button>
+      <button class="chip ${coachView === 'reports' ? 'on' : ''}" data-cv="reports">Reports (${reps.length})</button>
+      <button class="chip ${coachView === 'chats' ? 'on' : ''}" data-cv="chats">Past chats (${chats.length})</button></div>`;
+  let body = '';
+  if (coachView === 'reports') {
+    body = reps.length ? reps.map((r, i) => { const { score, body: b } = splitScore(r.r.text); const gist = (b.split('\n').find(l => l.trim() && !/^#/.test(l)) || '').replace(/\*\*/g, '');
+      return `<div class="card" data-rep="${i}" style="cursor:pointer"><div class="row"><div class="grow"><div class="eyebrow ${r.kind === 'Weekly review' ? 'lime' : ''}">${r.kind}</div><h3>${esc(r.title)}</h3></div>${score !== null ? `<div class="score" style="font-size:26px">${score}<span>/10</span></div>` : ''}</div>
+        <div class="muted small" style="margin-top:6px">${esc(gist.slice(0, 160))}</div></div>`; }).join('')
+      : `<div class="empty">No reports yet. They appear here after each session and every Sunday afternoon.</div>`;
+  } else if (coachView === 'chats') {
+    body = chats.length ? chats.map((c, i) => `<div class="card" data-chat="${i}" style="cursor:pointer"><div class="eyebrow">${prettyDay(c.at.slice(0, 10))} · ${c.messages.filter(m => m.role === 'user').length} question(s)</div><h3 style="margin-top:4px">${esc(c.title)}</h3></div>`).join('')
+      : `<div class="empty">No past chats yet. When you start a new chat, the old one is kept here.</div>`;
+  } else {
+    body = `${data.chatAbout ? `<div class="card ai" style="padding:12px 14px"><div class="eyebrow lime">About</div><div>${esc(data.chatAbout.title)}</div></div>` : ''}
     <div class="chat">
-      ${msgs.length ? '' : `<div class="starters">${starters.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
+      ${msgs.length || data.chatAbout ? '' : `<div class="starters">${starters.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
       ${msgs.map(m => m.role === 'user' ? `<div class="bubble me">${esc(m.text)}</div>`
         : `<div class="bubble coach${m.error ? ' err' : ''}"><div class="md">${m.error ? esc(m.text) : md(m.text)}</div>${m.cost != null ? `<div class="muted tiny" style="margin-top:6px">about $${m.cost.toFixed(2)}</div>` : ''}</div>`).join('')}
       ${chatBusy ? `<div class="bubble coach"><div class="ai-wait" style="margin:0"><span class="pulse"></span>Thinking…</div></div>` : ''}
     </div>
-    <div class="chatbox"><textarea id="chatIn" rows="2" placeholder="Ask your coach…" ${chatBusy || !aiKey() ? 'disabled' : ''}></textarea>
+    <div class="chatbox"><textarea id="chatIn" rows="2" placeholder="${data.chatAbout ? 'Ask about this report…' : 'Ask your coach…'}" ${chatBusy || !aiKey() ? 'disabled' : ''}></textarea>
       <button class="primary" id="chatSend" ${chatBusy || !aiKey() ? 'disabled' : ''}>Send</button></div>`;
+  }
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:16px"><h1 class="grow">Coach<span class="dot">.</span></h1>${coachView === 'chat' && (msgs.length || data.chatAbout) ? '<button class="link" id="chatNew">New chat</button>' : ''}</div>
+    <div class="muted small">Ask anything about your training. The coach can see your plan, the last 5 weeks of workouts, your weight trend and your recent reports.</div>
+    ${!aiKey() ? `<div class="card"><p>Add your AI key in <b>Settings</b> to use the coach.</p></div>` : ''}
+    ${seg}${body}`;
+  $$('[data-cv]').forEach(b => b.onclick = () => { coachView = b.dataset.cv; render(); window.scrollTo(0, 0); });
+  $$('[data-rep]').forEach(c => c.onclick = () => openReport(reps[+c.dataset.rep]));
+  $$('[data-chat]').forEach(c => c.onclick = () => {
+    if (chatBusy) return;
+    const old = chats.splice(+c.dataset.chat, 1)[0];
+    archiveChat();
+    data.chat = old.messages; data.chatAbout = old.about; data.chatStarted = old.at;
+    coachView = 'chat'; save(); render(); window.scrollTo(0, document.body.scrollHeight);
+  });
   const send = async text => {
     text = text.trim(); if (!text || chatBusy) return;
+    if (!msgs.length && !data.chatStarted) data.chatStarted = new Date().toISOString();
     msgs.push({ role: 'user', text }); chatBusy = true; save(); render(); window.scrollTo(0, document.body.scrollHeight);
     try {
       const history = msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text }));
@@ -813,11 +875,11 @@ function renderCoach() {
       const r = await aiAsk(history, { search: 3, system: coachContext(), cache: true });
       msgs.push({ role: 'assistant', text: r.text, cost: r.cost });
     } catch (e) { msgs.push({ role: 'assistant', text: e.message, error: true }); }
-    chatBusy = false; save(); if (tab === 'coach') { render(); window.scrollTo(0, document.body.scrollHeight); }
+    chatBusy = false; save(); if (tab === 'coach' && coachView === 'chat') { render(); window.scrollTo(0, document.body.scrollHeight); }
   };
   $$('[data-q]').forEach(b => b.onclick = () => send(b.dataset.q));
   if ($('#chatSend')) $('#chatSend').onclick = () => send($('#chatIn').value);
-  if ($('#chatClear')) $('#chatClear').onclick = () => { if (confirm('Start a new chat? This one will be cleared.')) { data.chat = []; save(); render(); } };
+  if ($('#chatNew')) $('#chatNew').onclick = () => { if (chatBusy) return; archiveChat(); save(); render(); toast('Saved to Past chats'); };
 }
 
 // ---------- Bottom sheets ----------
@@ -903,10 +965,10 @@ function openFinish(s) {
     $('[data-ok]', el).onclick = () => {
       if (!n && !confirm('No sets are logged. Save it anyway?')) return;
       s.entries = s.entries.filter(e => e.sets.length);
-      delete s.open; delete s.focus; s.finished = true;
+      delete s.open; delete s.focus; s.finished = true; s.autoReport = true;
       data.sessions.push(s); data.current = null; draft = null; save(); closeSheet();
       toast('Session saved'); tab = 'gym'; editingId = s.id; render(); window.scrollTo(0, 0);
-      if (aiKey() && navigator.onLine) { const b = $(`[data-ai-go="${s.id}"]`); if (b) b.click(); }
+      autoReports();
     };
   });
 }
@@ -959,7 +1021,7 @@ function renderProgress() {
   const perWeek = weeks.map(w => sessions.filter(s => weekOf(s.date) === w).length);
   const lastFull = weeks.slice().reverse().find(w => sessions.some(s => weekOf(s.date) === w));
 
-  const reviewWeek = lastFull;
+  const reviewWeek = reviewDueWeek() || lastFull;
   const cards = AREAS.map(a => ({ a, st: areaStats(a, sessions, weeks) })).filter(c => c.st.hist.length);
   $('#app').innerHTML = `
     <h1 style="margin-top:16px">Progress</h1>
@@ -1397,8 +1459,48 @@ function renderSettings() {
 }
 
 $$('nav button').forEach(b => b.onclick = () => { closeSheet(); tab = b.dataset.tab; editingId = null; if (data.current) { data.current.open = tab === 'gym' && data.current.open; } render(); window.scrollTo(0, 0); });
+// ---------- Automatic reports ----------
+// A web app can't run while it's closed, so this catches up whenever the app is opened or gets signal:
+// a report for each session finished in the app, and the weekly review from Sunday afternoon.
+let autoRunning = false;
+const autoFailed = {};
+function reviewDueWeek() {
+  const now = new Date(), wk = weekStart();
+  const sundayPm = now.getDay() === 0 && now.getHours() >= 12;
+  const prev = new Date(wk + 'T12:00:00'); prev.setDate(prev.getDate() - 7);
+  const cands = sundayPm ? [wk] : [dstr(prev)];
+  const reviews = data.reviews || {};
+  return cands.find(w => !reviews[w] && finishedSessions().some(x => weekOf(x.date) === w)) || null;
+}
+async function autoReports() {
+  if (autoRunning || !aiKey() || !navigator.onLine) return;
+  autoRunning = true;
+  const since = new Date(); since.setDate(since.getDate() - 14);
+  const refresh = () => { if (!(data.current && data.current.open)) render(); };
+  try {
+    const todo = finishedSessions().filter(x => x.autoReport && !x.ai && x.date >= dstr(since) && !autoFailed[x.id]).reverse();
+    for (const x of todo) {
+      aiBusy[x.id] = true; refresh();
+      try { x.ai = await aiAsk(sessionPrompt(x), { search: 3 }); save(); toast(`${x.dayName} report ready`); }
+      catch (e) { autoFailed[x.id] = e.message; if (editingId === x.id) alertBox(e.message); }
+      finally { delete aiBusy[x.id]; refresh(); }
+      if (!navigator.onLine) return;
+    }
+    const wk = reviewDueWeek(), id = 'week-' + wk;
+    if (wk && !autoFailed[id]) {
+      aiBusy[id] = true; refresh(); toast('Writing your weekly review…');
+      try { data.reviews = data.reviews || {}; data.reviews[wk] = await aiAsk(weekPrompt(wk), { search: 5 }); save(); toast('Weekly review ready on Progress'); }
+      catch (e) { autoFailed[id] = e.message; if (tab === 'progress') alertBox(e.message); }
+      finally { delete aiBusy[id]; refresh(); }
+    }
+  } finally { autoRunning = false; }
+}
+window.addEventListener('online', autoReports);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoReports(); });
+
 save();
 render();
+autoReports();
 // Keep a copy of the app on the phone so it opens without signal
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
