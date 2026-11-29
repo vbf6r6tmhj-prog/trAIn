@@ -1115,17 +1115,20 @@ function splitScore(text) {
 function aiCardHtml(id, title, report, what) {
   if (aiBusy[id]) return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div><div class="ai-wait"><span class="pulse"></span><span class="grow">Writing your ${what}… checking the research, usually a minute or two. Keep the app open until it's done.</span><span class="secs muted tiny"></span></div><div class="md" id="live-${id}"></div></div>`;
   if (report) {
-    const { score, body } = splitScore(report.text);
-    return `<div class="card ai"><div class="row"><div class="grow"><div class="eyebrow lime">✦ ${title}</div></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}</div>
-      <div class="md">${md(body)}</div>
-      <div class="row" style="margin-top:10px"><span class="muted tiny grow">Written ${prettyDate(report.at.slice(0, 10))}${report.cost != null ? ` · cost about $${report.cost.toFixed(2)}` : ''}</span><button class="link" data-ai-ask="${id}" style="margin-right:14px">Ask about this</button><button class="link" data-ai-go="${id}">Rewrite</button></div></div>`;
+    const { score, body } = splitScore(report.text), open = aiOpen.has(id);
+    const gist = (body.split('\n').map(l => l.replace(/^\s*([-*]|#+)\s*/, '').replace(/\*\*/g, '').trim()).find(l => l) || '');
+    return `<div class="card ai"><div class="row" data-ai-fold="${id}" style="cursor:pointer"><div class="grow"><div class="eyebrow lime">✦ ${title}</div></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}<span class="muted chev" style="margin-left:8px">${open ? '⌃' : '⌄'}</span></div>
+      ${open ? `<div class="md">${md(body)}</div>` : `<div class="muted small" data-ai-fold="${id}" style="cursor:pointer;margin-top:6px">${esc(gist.length > 140 ? gist.slice(0, 137) + '…' : gist)} <span class="lime">Read more</span></div>`}
+      ${open ? `<div class="row" style="margin-top:10px"><span class="muted tiny grow">Written ${prettyDate(report.at.slice(0, 10))}${report.cost != null ? ` · cost about $${report.cost.toFixed(2)}` : ''}</span><button class="link" data-ai-ask="${id}" style="margin-right:14px">Ask about this</button><button class="link" data-ai-go="${id}">Rewrite</button></div>` : ''}</div>`;
   }
   return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div>
     ${aiKey() ? `<button class="primary big" data-ai-go="${id}" style="margin-top:12px">Write my ${what}</button>`
       : `<p class="muted small">Add your AI key in Settings to get this in the app, or copy it into Claude or ChatGPT yourself.</p>`}
     <button class="link" data-ai-copy="${id}" style="margin-top:8px">Copy for Claude or ChatGPT</button></div>`;
 }
+const aiOpen = new Set();   // which report cards are unfolded (resets when the app restarts)
 function wireAiCard(id, promptFn, store, opts) {
+  $$(`[data-ai-fold="${id}"]`).forEach(el => el.onclick = () => { aiOpen.has(id) ? aiOpen.delete(id) : aiOpen.add(id); render(); });
   $$(`[data-ai-go="${id}"]`).forEach(b => b.onclick = async () => {
     aiBusy[id] = true; render();
     try { store(await aiAsk(promptFn(), { ...opts, onText: liveText(id) })); save(); toast('Report ready'); }
