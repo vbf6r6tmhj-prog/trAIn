@@ -692,7 +692,7 @@ function renderGym() {
   const doneThisWeek = new Set(weekSessions.map(s => s.dayId));
   $('#app').innerHTML = `
     <div class="eyebrow" style="margin-top:12px">${today}</div>
-    <h1>Make every set count<span class="dot">.</span></h1>
+    <h1>tr<span style="color:var(--lime)">AI</span>n</h1>
     <div class="muted">${esc(plan.name)}</div>
     ${backupDue() ? `<div class="resume" id="backupNag"><span style="font-size:18px">☁︎</span><div class="grow"><b>Back up to iCloud</b><div class="muted small">${backupAgeText()} It takes two taps.</div></div><span style="color:var(--lime)">Back up ›</span></div>` : ''}
     ${data.profile && !data.profile.name ? `<div class="resume" id="aboutNag"><span style="font-size:18px">✦</span><div class="grow"><b>Tell the coach about you</b><div class="muted small">Your name, goals and any injuries, so the AI can tailor its advice.</div></div><span style="color:var(--lime)">Add ›</span></div>` : ''}
