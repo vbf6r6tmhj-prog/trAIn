@@ -149,6 +149,9 @@
   .chart .wdot { fill: var(--muted); opacity: .6; }
   ol.steps { padding-left: 20px; line-height: 1.5; }
   ol.steps li { margin: 8px 0; }
+  .pcard { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .pcard.dragging { position: relative; z-index: 20; transition: none; }
+  .pcard.dragging > .card { box-shadow: 0 16px 40px rgba(0,0,0,.55); border-color: var(--lime); transform: scale(1.02); }
   .empty { text-align: center; color: var(--muted); padding: 32px 0; }
   .toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: .95; }
@@ -1023,16 +1026,15 @@ function renderProgress() {
 
   const reviewWeek = reviewDueWeek() || lastFull;
   const cards = AREAS.map(a => ({ a, st: areaStats(a, sessions, weeks) })).filter(c => c.st.hist.length);
-  $('#app').innerHTML = `
-    <h1 style="margin-top:16px">Progress</h1>
-    <div class="muted">${weeks.length} week${weeks.length === 1 ? '' : 's'} of training · ${sessions.length} sessions</div>
-    ${reviewWeek ? aiCardHtml('week-' + reviewWeek, `Weekly review · week of ${prettyDate(reviewWeek)}`, (data.reviews || {})[reviewWeek], 'weekly review') : ''}
-    <div class="card">
-      <div class="eyebrow">Sessions per week</div>
-      ${barChart(weeks, perWeek, 'sessions')}
-    </div>
-    ${weightCardHtml()}
-    ${cards.map(({ a, st }) => {
+  const blocks = [];
+  if (reviewWeek) blocks.push(['review', aiCardHtml('week-' + reviewWeek, `Weekly review · week of ${prettyDate(reviewWeek)}`, (data.reviews || {})[reviewWeek], 'weekly review')]);
+  blocks.push(['sessions', `<div class="card"><div class="eyebrow">Sessions per week</div>${barChart(weeks, perWeek, 'sessions')}</div>`]);
+  blocks.push(['body', weightCardHtml()]);
+  cards.forEach(({ a, st }) => blocks.push(['area-' + a.name, areaCardHtml(a, st)]));
+  const order = data.progOrder || [];
+  const rank = k => { const i = order.indexOf(k); return i < 0 ? 1000 + blocks.findIndex(b => b[0] === k) : i; };
+  blocks.sort((x, y) => rank(x[0]) - rank(y[0]));
+  function areaCardHtml(a, st) {
       const ch = st.change, up = ch !== null && ch >= 0.5, down = ch !== null && ch <= -0.5;
       const lastSets = st.sets[weeks.indexOf(lastFull)] || 0;
       const topEx = st.hist.slice().sort((x, y) => y.h.length - x.h.length)[0];
@@ -1048,11 +1050,17 @@ function renderProgress() {
             return `<div class="exrow" data-ex="${x.id}"><div class="grow">${esc(ex(x.id).name)}<div class="muted tiny">${x.h.length} session${x.h.length === 1 ? '' : 's'} · latest ${fmtKg(+l.top.w)} × ${l.top.r}</div></div>
               ${spark(x.h.map(p => p.e))}<span class="pct ${pct > 0 ? 'up' : pct < 0 ? 'down' : ''}">${pct === null ? 'new' : (pct > 0 ? '+' : '') + pct + '%'}</span></div>`; }).join('')}`
           : `<div class="more">Show exercises ›</div>`}
-      </div>`; }).join('')}
+      </div>`; }
+  $('#app').innerHTML = `
+    <h1 style="margin-top:16px">Progress</h1>
+    <div class="muted">${weeks.length} week${weeks.length === 1 ? '' : 's'} of training · ${sessions.length} sessions</div>
+    <div class="muted tiny" style="margin-top:2px">Press and hold a card to move it.</div>
+    <div id="pcards">${blocks.map(([k, h]) => `<div class="pcard" data-pk="${k}">${h}</div>`).join('')}</div>
     <p class="muted tiny">Strength % uses an estimated 1-rep max from your best set (weight and reps combined), compared with the first time you logged each exercise, averaged across the exercises you did that week. Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
 
   wireWeightCard();
   if (reviewWeek) wireAiCard('week-' + reviewWeek, () => weekPrompt(reviewWeek), r => { data.reviews = data.reviews || {}; data.reviews[reviewWeek] = r; }, { search: 5 });
+  makeSortable($('#pcards'), keys => { data.progOrder = keys; save(); });
   $$('.area').forEach(c => c.onclick = ev => {
     const r = ev.target.closest('[data-ex]');
     if (r) { progEx = r.dataset.ex; return openExerciseChart(); }
@@ -1144,9 +1152,16 @@ function lineChart(pts) {
 }
 function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw || 1))); const n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
 
-// ---------- Body weight ----------
-// Weigh-ins come from Apple Health via a Shortcut that copies them (one per line), or are typed in by hand.
+// ---------- Body weight & composition ----------
+// Weigh-ins (weight, body fat %, lean body mass) come from Apple Health via a Shortcut that copies them,
+// one per line, or are typed in by hand. Stored in data.weights as { date, kg?, fat?, lean? }.
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const BODY = {
+  kg:   { label: 'Weight', unit: 'kg', goodDown: true,  fmt: v => v.toFixed(1) + 'kg' },
+  fat:  { label: 'Body fat', unit: '%', goodDown: true,  fmt: v => v.toFixed(1) + '%' },
+  lean: { label: 'Lean mass', unit: 'kg', goodDown: false, fmt: v => v.toFixed(1) + 'kg' },
+};
+let bodyMetric = 'kg';
 function parseWeights(text) {
   const out = [];
   String(text).split(/\r?\n|;/).forEach(line => {
@@ -1157,13 +1172,16 @@ function parseWeights(text) {
     else if ((m = l.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})/)) && MONTHS.includes(m[2].toLowerCase())) date = `${m[3]}-${String(MONTHS.indexOf(m[2].toLowerCase()) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
     else if ((m = l.match(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/)) && MONTHS.includes(m[1].toLowerCase())) date = `${m[3]}-${String(MONTHS.indexOf(m[1].toLowerCase()) + 1).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
     if (!date || isNaN(new Date(date + 'T12:00:00'))) return;
-    const rest = l.replace(m[0], ' ').replace(/at\s+\d{1,2}[:.]\d{2}(\s*[ap]m)?/i, ' ').replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, ' ');
-    const nm = rest.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilograms?|lbs?|pounds?)?/i);
+    const rest = l.replace(m[0], ' ').replace(/\bat\s+\d{1,2}:\d{2}(\s*[ap]m)?/i, ' ').replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, ' ');
+    const kind = /lean/i.test(rest) ? 'lean' : (/fat|%/i.test(rest) ? 'fat' : 'kg');
+    const nm = rest.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilograms?|lbs?|pounds?|%)?/i);
     if (!nm) return;
-    let kg = parseFloat(nm[1].replace(',', '.'));
-    if (nm[2] && /^(lb|pound)/i.test(nm[2])) kg = kg / 2.20462;
-    if (kg < 30 || kg > 300) return;
-    out.push({ date, kg: Math.round(kg * 10) / 10 });
+    let v = parseFloat(nm[1].replace(',', '.'));
+    if (nm[2] && /^(lb|pound)/i.test(nm[2])) v = v / 2.20462;
+    if (kind === 'fat') { if (v > 0 && v < 1) v *= 100; if (v < 3 || v > 60) return; }
+    else if (kind === 'lean') { if (v < 20 || v > 150) return; }
+    else if (v < 30 || v > 300) return;
+    out.push({ date, [kind]: Math.round(v * 10) / 10 });
   });
   return out;
 }
@@ -1171,107 +1189,189 @@ function addWeights(list) {
   data.weights = data.weights || [];
   let added = 0, updated = 0;
   list.forEach(w => {
-    const have = data.weights.find(x => x.date === w.date);
-    if (have) { if (have.kg !== w.kg) { have.kg = w.kg; updated++; } } else { data.weights.push(w); added++; }
+    let have = data.weights.find(x => x.date === w.date), changed = false;
+    if (!have) { have = { date: w.date }; data.weights.push(have); }
+    ['kg', 'fat', 'lean'].forEach(k => { if (w[k] != null && have[k] !== w[k]) { if (have[k] == null) added++; else updated++; have[k] = w[k]; } });
   });
   data.weights.sort((a, b) => a.date.localeCompare(b.date));
   return { added, updated };
 }
+const bodySeries = (k, ws) => (ws || data.weights || []).filter(w => w[k] != null).map(w => ({ date: w.date, v: w[k] }));
 // 7-day rolling average, so day-to-day water swings don't hide the trend
-function weightTrend(ws) {
-  return ws.map(w => {
-    const t = new Date(w.date + 'T12:00:00').getTime();
-    const win = ws.filter(x => { const u = new Date(x.date + 'T12:00:00').getTime(); return u <= t && u > t - 7 * 864e5; });
-    return { date: w.date, v: win.reduce((n, x) => n + x.kg, 0) / win.length };
+function trend7(pts) {
+  return pts.map(p => {
+    const t = new Date(p.date + 'T12:00:00').getTime();
+    const win = pts.filter(x => { const u = new Date(x.date + 'T12:00:00').getTime(); return u <= t && u > t - 7 * 864e5; });
+    return { date: p.date, v: win.reduce((n, x) => n + x.v, 0) / win.length };
   });
 }
 function weightText() {
-  const ws = (data.weights || []);
-  if (!ws.length) return 'Body weight: none logged.';
-  const byWeek = {};
-  ws.forEach(w => { (byWeek[weekOf(w.date)] = byWeek[weekOf(w.date)] || []).push(w.kg); });
-  const weeks = Object.keys(byWeek).sort().slice(-10);
-  return `Body weight (from Apple Health or typed in; weekly average of weigh-ins):\n` +
-    weeks.map(k => `- Week of ${prettyDate(k)}: ${(byWeek[k].reduce((a, b) => a + b, 0) / byWeek[k].length).toFixed(1)}kg (${byWeek[k].length} weigh-in${byWeek[k].length === 1 ? '' : 's'})`).join('\n') +
-    `\nLatest: ${ws[ws.length - 1].kg}kg on ${prettyDate(ws[ws.length - 1].date)}.`;
+  const lines = [];
+  ['kg', 'fat', 'lean'].forEach(k => {
+    const pts = bodySeries(k); if (!pts.length) return;
+    const byWeek = {};
+    pts.forEach(p => { (byWeek[weekOf(p.date)] = byWeek[weekOf(p.date)] || []).push(p.v); });
+    const wks = Object.keys(byWeek).sort().slice(-10);
+    lines.push(`${BODY[k].label} (${BODY[k].unit}), weekly average:\n` + wks.map(w => `- Week of ${prettyDate(w)}: ${BODY[k].fmt(byWeek[w].reduce((a, b) => a + b, 0) / byWeek[w].length)} (${byWeek[w].length} reading${byWeek[w].length === 1 ? '' : 's'})`).join('\n') +
+      `\n  Latest: ${BODY[k].fmt(pts[pts.length - 1].v)} on ${prettyDate(pts[pts.length - 1].date)}`);
+  });
+  return lines.length ? 'Body measurements (from Apple Health or typed in; smart-scale body fat and lean mass readings are rough estimates):\n' + lines.join('\n') : 'Body weight: none logged.';
 }
-function weightChart(ws) {
-  const W = 340, H = 160, L = 36, R = 48, T = 12, B = 24;
-  const tr = weightTrend(ws);
-  const vs = ws.map(w => w.kg);
+function bodyChart(pts, k) {
+  const W = 340, H = 160, L = 36, R = 52, T = 12, B = 24;
+  const tr = trend7(pts);
+  const vs = pts.map(p => p.v);
   let lo = Math.min(...vs), hi = Math.max(...vs);
   const step = niceStep(Math.max(1, hi - lo) / 3); lo = Math.floor((lo - step / 2) / step) * step; hi = Math.ceil((hi + step / 2) / step) * step;
-  const t0 = new Date(ws[0].date).getTime(), t1 = new Date(ws[ws.length - 1].date).getTime();
+  const t0 = new Date(pts[0].date).getTime(), t1 = new Date(pts[pts.length - 1].date).getTime();
   const x = d => t1 === t0 ? (L + W - R) / 2 : L + ((new Date(d).getTime() - t0) / (t1 - t0)) * (W - R - L);
   const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   const ticks = []; for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(v);
   const path = tr.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
   const last = tr[tr.length - 1];
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Body weight over time">
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${BODY[k].label} over time">
     ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${Math.round(v * 10) / 10}</text>`).join('')}
-    ${ws.map(w => `<circle cx="${x(w.date)}" cy="${y(w.kg)}" r="2.5" class="wdot"/>`).join('')}
+    ${pts.map(p => `<circle cx="${x(p.date)}" cy="${y(p.v)}" r="2.5" class="wdot"/>`).join('')}
     ${tr.length > 1 ? `<path d="${path}" class="line"/>` : ''}
     <circle cx="${x(last.date)}" cy="${y(last.v)}" r="4" class="dot"/>
-    <text x="${x(last.date) + 8}" y="${y(last.v) + 4}" class="lab">${last.v.toFixed(1)}</text>
-    <text x="${L}" y="${H - 5}" class="axis">${prettyDate(ws[0].date)}</text><text x="${W - R}" y="${H - 5}" class="axis" text-anchor="end">${prettyDate(ws[ws.length - 1].date)}</text>
+    <text x="${x(last.date) + 8}" y="${y(last.v) + 4}" class="lab">${BODY[k].fmt(last.v)}</text>
+    <text x="${L}" y="${H - 5}" class="axis">${prettyDate(pts[0].date)}</text><text x="${W - R}" y="${H - 5}" class="axis" text-anchor="end">${prettyDate(pts[pts.length - 1].date)}</text>
   </svg>`;
 }
 function weightCardHtml() {
-  const all = data.weights || [];
   const since = new Date(); since.setDate(since.getDate() - 90);
-  const ws = all.filter(w => w.date >= dstr(since));
+  const ws = (data.weights || []).filter(w => w.date >= dstr(since));
+  const have = Object.keys(BODY).filter(k => bodySeries(k, ws).length);
+  if (!have.includes(bodyMetric)) bodyMetric = have[0] || 'kg';
+  const pts = bodySeries(bodyMetric, ws), B = BODY[bodyMetric];
   let head = '';
-  if (ws.length) {
-    const tr = weightTrend(ws), now = tr[tr.length - 1];
+  if (pts.length) {
+    const tr = trend7(pts), now = tr[tr.length - 1];
     const ago = new Date(now.date + 'T12:00:00'); ago.setDate(ago.getDate() - 28);
     const then = tr.filter(p => p.date <= dstr(ago)).pop() || tr[0];
     const ch = now.v - then.v, days = Math.round((new Date(now.date) - new Date(then.date)) / 864e5);
-    head = `<div class="headline"><span class="${ch < -0.05 ? 'up' : ch > 0.05 ? 'down' : ''}">${ch < -0.05 ? '▼' : ch > 0.05 ? '▲' : '●'} ${Math.abs(ch).toFixed(1)}kg</span>
-      <div class="muted small" style="font-weight:400">${days ? `over ${days} days (7-day average)` : 'first weigh-in'} · latest ${ws[ws.length - 1].kg.toFixed(1)}kg on ${prettyDate(ws[ws.length - 1].date)}</div></div>
-      ${weightChart(ws)}<div class="muted tiny">Dots are weigh-ins; the line is the 7-day average.</div>`;
+    const good = Math.abs(ch) < 0.05 ? '' : ((ch < 0) === B.goodDown ? 'up' : 'down');
+    head = `<div class="headline"><span class="${good}">${ch < -0.05 ? '▼' : ch > 0.05 ? '▲' : '●'} ${Math.abs(ch).toFixed(1)}${B.unit}</span>
+      <div class="muted small" style="font-weight:400">${days ? `over ${days} days (7-day average)` : 'first reading'} · latest ${B.fmt(pts[pts.length - 1].v)} on ${prettyDate(pts[pts.length - 1].date)}</div></div>
+      ${bodyChart(pts, bodyMetric)}<div class="muted tiny">Dots are readings; the line is the 7-day average.${bodyMetric !== 'kg' ? ' Smart-scale body fat and lean mass are rough estimates, so watch the trend, not single readings.' : ''}</div>`;
   } else head = `<p class="muted small">No weigh-ins yet. Bring them in from Apple Health, or add one by hand.</p>`;
-  return `<div class="card" id="wcard"><div class="eyebrow">Body weight</div>${head}
-    <div class="row" style="margin-top:12px"><button class="primary grow" id="wPaste">Paste from Health</button><button class="outline grow" id="wAdd">+ Add weigh-in</button></div>
+  return `<div class="card" id="wcard"><div class="eyebrow">Body</div>
+    ${have.length > 1 ? `<div class="row" style="gap:8px;margin:8px 0 4px">${have.map(k => `<button class="chip ${k === bodyMetric ? 'on' : ''}" data-bm="${k}">${BODY[k].label}</button>`).join('')}</div>` : ''}
+    ${head}
+    <div class="row" style="margin-top:12px"><button class="primary grow" id="wPaste">Paste from Health</button><button class="outline grow" id="wAdd">+ Add by hand</button></div>
     <button class="link" id="wHow" style="margin-top:8px">How to set up the Health shortcut</button></div>`;
 }
 function wireWeightCard() {
   if (!$('#wcard')) return;
+  $$('[data-bm]').forEach(b => b.onclick = ev => { ev.stopPropagation(); bodyMetric = b.dataset.bm; render(); });
   const doImport = text => {
     const list = parseWeights(text);
-    if (!list.length) { toast("Couldn't find any weigh-ins in that"); return false; }
+    if (!list.length) { toast("Couldn't find any readings in that"); return false; }
     const r = addWeights(list); save(); closeSheet(); render();
-    toast(`${r.added} new weigh-in${r.added === 1 ? '' : 's'}${r.updated ? `, ${r.updated} updated` : ''}`); return true;
+    toast(`${r.added} new reading${r.added === 1 ? '' : 's'}${r.updated ? `, ${r.updated} updated` : ''}`); return true;
   };
-  const pasteSheet = () => sheet(`<h2>Paste weigh-ins</h2><p class="muted small">Paste what the Health shortcut copied: one weigh-in per line, with a date and a weight.</p>
-    <textarea id="wText" rows="6" placeholder="2026-11-29 82.4"></textarea><button class="primary big" id="wGo" style="margin-top:10px">Add weigh-ins</button>`,
+  const pasteSheet = () => sheet(`<h2>Paste from Health</h2><p class="muted small">Paste what the Health shortcut copied: one reading per line, with a date and a number. Lines with "fat" are body fat %, lines with "lean" are lean mass, the rest are weight.</p>
+    <textarea id="wText" rows="6" placeholder="2026-11-29 weight 82.4\n2026-11-29 fat 18.2\n2026-11-29 lean 67.4"></textarea><button class="primary big" id="wGo" style="margin-top:10px">Add readings</button>`,
     el => { $('#wGo', el).onclick = () => doImport($('#wText', el).value); });
   $('#wPaste').onclick = async () => {
     try { const t = await navigator.clipboard.readText(); if (t && parseWeights(t).length) return doImport(t); } catch (e) {}
     pasteSheet();
   };
   $('#wAdd').onclick = () => {
-    const last = (data.weights || []).slice(-1)[0];
-    sheet(`<h2>Add weigh-in</h2><label class="field">Date</label><input type="date" id="wd" value="${todayStr()}">
-      <label class="field">Weight (kg)</label><div class="stepper"><button data-d="-0.1">−</button><input type="number" inputmode="decimal" step="0.1" id="wk" value="${last ? last.kg : ''}"><button data-d="0.1">+</button></div>
+    const last = k => (bodySeries(k).slice(-1)[0] || {}).v;
+    const field = (k, step) => `<label class="field">${BODY[k].label} (${BODY[k].unit})${k !== 'kg' ? ' · optional' : ''}</label>
+      <div class="stepper"><button data-d="${k}:-${step}">−</button><input type="number" inputmode="decimal" step="0.1" id="w_${k}" value="${last(k) != null ? last(k) : ''}"><button data-d="${k}:${step}">+</button></div>`;
+    sheet(`<h2>Add by hand</h2><label class="field">Date</label><input type="date" id="wd" value="${todayStr()}">
+      ${field('kg', 0.1)}${field('fat', 0.1)}${field('lean', 0.1)}
       <button class="primary big" id="wSave" style="margin-top:14px">Save</button>`, el => {
-      const k = $('#wk', el);
-      $$('[data-d]', el).forEach(b => b.onclick = () => { k.value = (Math.round(((parseFloat(k.value) || 0) + +b.dataset.d) * 10) / 10).toFixed(1); });
-      $('#wSave', el).onclick = () => { const v = parseFloat(k.value), d = $('#wd', el).value; if (!d || !(v >= 30 && v <= 300)) return toast('Enter a weight in kg'); addWeights([{ date: d, kg: Math.round(v * 10) / 10 }]); save(); closeSheet(); render(); toast('Saved'); };
+      $$('[data-d]', el).forEach(b => b.onclick = () => { const [k, d] = b.dataset.d.split(':'); const i = $('#w_' + k, el); i.value = (Math.round(((parseFloat(i.value) || 0) + +d) * 10) / 10).toFixed(1); });
+      $('#wSave', el).onclick = () => {
+        const d = $('#wd', el).value; if (!d) return toast('Pick a date');
+        const lines = ['kg', 'fat', 'lean'].map(k => { const v = $('#w_' + k, el).value; return v === '' ? '' : `${d} ${k === 'kg' ? 'weight' : k} ${v}`; }).filter(Boolean).join('\n');
+        const list = parseWeights(lines); if (!list.length) return toast('Enter at least one number');
+        addWeights(list); save(); closeSheet(); render(); toast('Saved');
+      };
     });
   };
   $('#wHow').onclick = () => sheet(`<div class="row"><h2 class="grow">Health shortcut</h2><button class="icon" data-x>✕</button></div>
-    <p class="muted small">A web app can't read Apple Health itself, so a Shortcut copies your weigh-ins and you paste them here. Set it up once:</p>
+    <p class="muted small">A web app can't read Apple Health itself, so a Shortcut copies your readings and you paste them here. Set it up once. It's the same three steps for each measurement:</p>
     <ol class="steps">
-      <li>Open the <b>Shortcuts</b> app and tap <b>+</b> to make a new shortcut. Call it <b>Weigh-ins for trAIn</b>.</li>
-      <li>Add the action <b>Find Health Samples</b>. Set the type to <b>Weight</b>. Tap <b>Add Filter</b> and choose <b>Start Date is in the last 90 days</b>.</li>
-      <li>Add <b>Repeat with Each</b>, so it repeats with each Health Sample.</li>
-      <li>Inside the repeat, add a <b>Text</b> action. In it, insert <b>Repeat Item</b>, tap it, choose <b>Start Date</b>, then set Date Format to <b>Custom</b> and type <b>yyyy-MM-dd</b>. Type a space, then insert <b>Repeat Item</b> again and choose <b>Value</b>.</li>
-      <li>After the repeat (below <b>End Repeat</b>), add <b>Combine Text</b> with <b>Repeat Results</b>, combined with <b>New Lines</b>.</li>
-      <li>Add <b>Copy to Clipboard</b>.</li>
+      <li>Open the <b>Shortcuts</b> app, tap <b>+</b>, and call the shortcut <b>Body for trAIn</b>.</li>
+      <li>Add <b>Find Health Samples</b>. Set the type to <b>Weight</b>. Tap <b>Add Filter</b> and choose <b>Start Date is in the last 90 days</b>.</li>
+      <li>Add <b>Repeat with Each</b> (each Health Sample). Inside it add a <b>Text</b> action containing: <b>Repeat Item → Start Date</b> (Date Format <b>Custom</b>, <b>yyyy-MM-dd</b>), a space, the word <b>weight</b>, a space, then <b>Repeat Item → Value</b>.</li>
+      <li>Still inside the repeat, add <b>Add to Variable</b> and name the variable <b>Lines</b>.</li>
+      <li>Do steps 2 to 4 again for <b>Body Fat Percentage</b> (type the word <b>fat</b> instead of weight) and again for <b>Lean Body Mass</b> (type the word <b>lean</b>). Add them to the same <b>Lines</b> variable.</li>
+      <li>At the very end, add <b>Combine Text</b> with <b>Lines</b>, combined with <b>New Lines</b>, then <b>Copy to Clipboard</b>.</li>
       <li>Run it once and allow Health access when asked.</li>
     </ol>
-    <p class="muted small">Then, whenever you like: run the shortcut, open trAIn, go to <b>Progress</b> and tap <b>Paste from Health</b>. Weigh-ins you already have are just updated, so doing it often is fine.</p>`,
+    <p class="muted small">Then, whenever you like: run the shortcut, open trAIn, go to <b>Progress</b> and tap <b>Paste from Health</b>. Readings you already have are just updated, so doing it often is fine.</p>`,
     el => { $('[data-x]', el).onclick = closeSheet; });
+}
+
+// ---------- Press-and-hold to reorder cards ----------
+function makeSortable(container, onDone) {
+  let timer = null, drag = null, sx = 0, sy = 0, scroller = null;
+  const items = () => [...container.querySelectorAll(':scope > [data-pk]')];
+  const point = e => e.touches ? e.touches[0] : e;
+  items().forEach(card => {
+    const press = e => {
+      if (drag || (e.button != null && e.button !== 0)) return;
+      const p = point(e); sx = p.clientX; sy = p.clientY;
+      clearTimeout(timer); timer = setTimeout(() => begin(card, sy), 450);
+    };
+    const wiggle = e => { if (!drag && timer) { const p = point(e); if (Math.hypot(p.clientX - sx, p.clientY - sy) > 10) { clearTimeout(timer); timer = null; } } };
+    const release = () => { clearTimeout(timer); timer = null; };
+    card.addEventListener('touchstart', press, { passive: true });
+    card.addEventListener('touchmove', wiggle, { passive: true });
+    card.addEventListener('touchend', release);
+    card.addEventListener('mousedown', press);
+    card.addEventListener('mousemove', wiggle);
+    card.addEventListener('mouseup', release);
+    card.addEventListener('contextmenu', e => e.preventDefault());
+  });
+  const natural = el => el.getBoundingClientRect().top - (drag ? drag.offset : 0);
+  function begin(card, y) {
+    timer = null; drag = { card, lastY: y, offset: 0 };
+    card.classList.add('dragging'); document.body.classList.add('sorting');
+    try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
+    document.addEventListener('touchmove', move, { passive: false }); document.addEventListener('mousemove', move);
+    document.addEventListener('touchend', end); document.addEventListener('touchcancel', end); document.addEventListener('mouseup', end);
+    scroller = setInterval(() => {
+      if (!drag) return;
+      const dy = drag.lastY < 90 ? -10 : drag.lastY > window.innerHeight - 140 ? 10 : 0;
+      if (dy) { const before = window.scrollY; window.scrollBy(0, dy); drag.offset += window.scrollY - before; place(); }
+    }, 16);
+  }
+  function place() {
+    const c = drag.card;
+    c.style.transform = `translateY(${drag.offset}px)`;
+    const mid = c.getBoundingClientRect().top + c.offsetHeight / 2;
+    const list = items(), i = list.indexOf(c);
+    const prev = list[i - 1], next = list[i + 1];
+    let target = null, after = false;
+    if (next && mid > next.getBoundingClientRect().top + next.offsetHeight / 2) { target = next; after = true; }
+    else if (prev && mid < prev.getBoundingClientRect().top + prev.offsetHeight / 2) target = prev;
+    if (!target) return;
+    const before = natural(c);
+    container.insertBefore(c, after ? target.nextSibling : target);
+    drag.offset -= natural(c) - before;
+    c.style.transform = `translateY(${drag.offset}px)`;
+  }
+  function move(e) {
+    if (!drag) return; e.preventDefault();
+    const y = point(e).clientY; drag.offset += y - drag.lastY; drag.lastY = y; place();
+  }
+  function end() {
+    if (!drag) return;
+    const c = drag.card; drag = null; clearInterval(scroller);
+    c.style.transform = ''; c.classList.remove('dragging'); document.body.classList.remove('sorting');
+    document.removeEventListener('touchmove', move); document.removeEventListener('mousemove', move);
+    document.removeEventListener('touchend', end); document.removeEventListener('touchcancel', end); document.removeEventListener('mouseup', end);
+    // swallow the tap that ends a drag, so a card doesn't open by accident
+    const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    container.addEventListener('click', swallow, true); setTimeout(() => container.removeEventListener('click', swallow, true), 400);
+    onDone(items().map(x => x.dataset.pk));
+  }
 }
 
 // ---------- History ----------
