@@ -151,6 +151,7 @@
   .chart .wdot { fill: var(--muted); opacity: .6; }
   ol.steps { padding-left: 20px; line-height: 1.5; }
   ol.steps li { margin: 8px 0; }
+  .exsum { margin-top: 6px; line-height: 1.5; }
   .excard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 10px 0; }
   .excard.open { border-color: #4b5a37; background: linear-gradient(180deg, #232b1f, #1b1f1b); }
   .excard.dragging { box-shadow: 0 10px 30px rgba(0,0,0,.5); position: relative; z-index: 5; }
@@ -420,8 +421,7 @@ function renderGym() {
       return `<div class="pcard" data-pk="${d.id}"><div class="card ${isSug ? 'hi' : ''}">
         <div class="eyebrow ${isSug ? 'lime' : ''}">${isSug ? 'Up next' : (d.weekday >= 0 ? WEEKDAYS[d.weekday] : 'Any day')}${d.optional ? ' · optional' : ''}${doneThisWeek.has(d.id) ? ' · <span class="lime">✓ done this week</span>' : ''}</div>
         <h2>${esc(d.name)}</h2>
-        ${last ? `<div class="lasttime" data-open="${last.id}" style="cursor:pointer"><div class="row"><span class="grow">Last time · ${prettyDate(last.date)}</span><span class="muted">›</span></div><b>${workingCount(last)} working sets${last.ai && splitScore(last.ai.text).score !== null ? ` · AI score ${splitScore(last.ai.text).score}/10` : ''}</b></div>`
-          : `<div class="lasttime muted">No ${esc(d.name)} session logged yet</div>`}
+        <div class="muted small exsum">${d.items.map(it => esc(ex(it.exId).name)).join(' · ') || 'No exercises yet'}</div>
         ${last && nextTimeLine(last) ? `<div class="lasttime aim"><span class="lime">✦ Aim for</span> · from the AI report<br><b>${esc(nextTimeLine(last))}</b></div>` : ''}
         <button class="${isSug ? 'primary' : 'soft'} big" data-start="${d.id}" style="margin-top:14px">▶&nbsp; Start session</button>
       </div></div>`; }).join('')}</div>
@@ -470,7 +470,7 @@ function renderLogging(s) {
     const swap = !en.swappedFrom && lastSwapFor(en.exId, s.id), best = bestFor(en.exId);
     let workN = 0;
     return `<div class="excard open" data-pk="${i}" id="openex">${head}
-      <div class="row" style="margin-top:4px"><div class="muted small grow">${esc(xx.muscle)}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div><button class="link" id="menu">Swap, move or remove</button></div>
+      <div class="row" style="margin-top:4px"><div class="muted small grow">${esc(xx.muscle)}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div><button class="link" id="menu">Swap or move</button><button class="link danger" id="rmEx" style="margin-left:16px">Remove</button></div>
       <div class="lasttime">${last ? `Last time · ${prettyDate(last.date)}<br><b>${esc(setsText(en.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
       ${aim ? `<div class="lasttime aim"><span class="lime">✦ Aim for</span> · from the AI report<br><b>${esc(aim.text)}</b></div>` : ''}
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
@@ -488,7 +488,6 @@ function renderLogging(s) {
         <select id="rir" style="width:auto">${['', 0, 1, 2, 3, 4, '5+'].map(v => `<option value="${v}" ${String(draft.rir) === String(v) ? 'selected' : ''}>${v === '' ? 'Not recorded' : v}</option>`).join('')}</select></div>`}
       <button class="primary big" id="log" style="margin-top:16px">✓&nbsp; ${draft.editIndex !== null ? 'Save set' : 'Log set'}</button>
       ${draft.editIndex !== null ? `<div class="row" style="margin-top:8px"><button class="grow outline" id="cancelEdit">Cancel</button><button class="grow outline danger" id="delSet">Delete set</button></div>` : ''}
-      ${s.entries[i + 1] ? `<div class="navrow" id="next"><span>Next: ${esc(ex(s.entries[i + 1].exId).name)}</span><span>›</span></div>` : `<div class="navrow" id="finish2"><span>That's the last one. Finish session</span><span>›</span></div>`}
     </div>`;
   };
   $('#app').innerHTML = `
@@ -520,6 +519,7 @@ function renderLogging(s) {
   $('#discard').onclick = () => { if (confirm('Delete this whole session? Nothing from it will be saved.')) { data.current = null; draft = null; rerender(); } };
   if (!e) return;
   $('#menu').onclick = () => openExerciseMenu(s, fi);
+  $('#rmEx').onclick = () => { if (e.sets.length && !confirm(`${x.name} has logged sets. Remove it anyway?`)) return; s.entries.splice(fi, 1); s.focus = -1; draft = null; rerender(); toast('Exercise removed'); };
   const swap = !e.swappedFrom && lastSwapFor(e.exId, s.id);
   if ($('#reswap')) $('#reswap').onclick = () => { s.entries[fi] = { exId: swap.exId, target: e.target, swappedFrom: e.exId, sets: [] }; draft = null; rerender(); };
   $('#dw').oninput = ev => draft.w = num(ev.target.value);
@@ -540,8 +540,6 @@ function renderLogging(s) {
   $$('[data-edit]').forEach(b => b.onclick = () => { const st = e.sets[+b.dataset.edit]; draft = { fi, w: st.w, r: st.r, warm: !!st.warm, rir: st.rir ?? '', editIndex: +b.dataset.edit }; render(); });
   if ($('#cancelEdit')) $('#cancelEdit').onclick = () => { draft = null; render(); };
   if ($('#delSet')) $('#delSet').onclick = () => { e.sets.splice(draft.editIndex, 1); draft = null; rerender(); };
-  if ($('#next')) $('#next').onclick = () => openAt(fi + 1);
-  if ($('#finish2')) $('#finish2').onclick = () => openFinish(s);
 }
 
 // A finished session opened from History: simple list editing
