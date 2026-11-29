@@ -76,6 +76,8 @@
   .strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
   .strip::-webkit-scrollbar { display: none; }
   .lasttime { background: var(--field); border-radius: 12px; padding: 10px 12px; margin-top: 12px; font-size: 15px; }
+  .lasttime.aim { margin-top: 8px; box-shadow: inset 3px 0 0 var(--lime); }
+  .lasttime.aim .lime { color: var(--lime); font-weight: 600; }
   .logged { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
   .logged .n { color: var(--muted); font-size: 14px; }
   .tag { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 8px; background: var(--card-2); color: var(--muted); margin-left: 6px; vertical-align: middle; }
@@ -454,7 +456,7 @@ function renderLogging(s) {
   }
   s.focus = Math.min(s.focus || 0, s.entries.length - 1);
   const fi = s.focus, e = s.entries[fi], x = ex(e.exId), cardio = x.type === 'cardio';
-  const last = lastFor(e.exId, s.id), swap = !e.swappedFrom && lastSwapFor(e.exId, s.id), best = bestFor(e.exId);
+  const last = lastFor(e.exId, s.id), swap = !e.swappedFrom && lastSwapFor(e.exId, s.id), best = bestFor(e.exId), aim = aiTargetFor(e.exId, s.id);
   if (!draft || draft.fi !== fi) { const sg = suggestion(s, e); draft = { fi, w: sg.w, r: sg.r, warm: false, rir: '', editIndex: null }; }
   const next = s.entries[fi + 1];
   const wStep = cardio ? 1 : (data.unit === 'kg' ? 2.5 : 5);
@@ -471,6 +473,7 @@ function renderLogging(s) {
         <div class="muted small">${esc(x.muscle)}${e.swappedFrom ? ` · instead of ${esc(ex(e.swappedFrom).name)}` : ''}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div></div>
         <button class="icon" id="menu" aria-label="Exercise options">⋯</button></div>
       <div class="lasttime">${last ? `Last time · ${prettyDate(last.date)}<br><b>${esc(setsText(e.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
+      ${aim ? `<div class="lasttime aim"><span class="lime">✦ Aim for</span> · from the AI report<br><b>${esc(aim.text)}</b></div>` : ''}
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
       ${e.sets.length ? `<div style="margin-top:10px">${e.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="logged" data-edit="${si}">
           <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(e.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}</span><span class="muted">✎</span></div>`; }).join('')}</div>` : ''}
@@ -619,7 +622,8 @@ Write a short, high-level report on the ${s.dayName} session on ${prettyDay(s.da
 Start with exactly one line "Score: N/10" (a whole number), judging the session against good evidence-based practice for Jonny's goals and against last time.
 Then 3 to 5 one-line "-" bullets covering only what matters most: how it went overall, the main thing up or down versus last time, and one evidence-based point if there's a clear one.
 Then one line starting "**Next time:**" with 1 to 3 short targets (weights and reps).
-Under 120 words in total. No headings, no tables, no exercise-by-exercise breakdown.`;
+Under 120 words in total. No headings, no tables, no exercise-by-exercise breakdown.
+Finally, after everything else, add a block the app reads (it isn't shown to Jonny and doesn't count towards the word limit): a line "TARGETS", then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is what to aim for next time, for example "82.5kg x 8, 8, 7" or "same weight, add 1 rep per set" or "20 min at level 8".`;
 }
 
 function weekPrompt(wk) {
@@ -770,7 +774,24 @@ function md(text) {
   }
   return html;
 }
+// The hidden per-exercise targets at the end of a session report
+const TARGETS_RE = /\n\s*\**TARGETS\**:?\s*(\n[\s\S]*)?$/;
+function reportTargets(text) {
+  const m = (text || '').match(TARGETS_RE), t = {};
+  if (m && m[1]) m[1].split('\n').forEach(l => { const k = l.match(/^\s*[-*]\s*(.+?)\s*:\s*(.+)$/); if (k) t[k[1].replace(/\*\*/g, '').trim().toLowerCase()] = k[2].trim(); });
+  return t;
+}
+// The AI's target for this exercise, from the report on the latest session that included it
+function aiTargetFor(exId, excludeId) {
+  const last = lastFor(exId, excludeId);
+  if (!last) return null;
+  const s = finishedSessions().find(x => x.id !== excludeId && x.date === last.date && x.entries.some(e => e.exId === exId && e.sets.length));
+  if (!s || !s.ai) return null;
+  const t = reportTargets(s.ai.text)[ex(exId).name.trim().toLowerCase()];
+  return t ? { date: s.date, text: t } : null;
+}
 function splitScore(text) {
+  text = (text || '').replace(TARGETS_RE, '');
   const m = text.match(/^\s*\**Score:?\**\s*(\d{1,2})\s*\/\s*10\**\s*\n?/i);
   return m ? { score: +m[1], body: text.slice(m[0].length) } : { score: null, body: text };
 }
