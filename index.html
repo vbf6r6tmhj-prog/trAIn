@@ -1378,6 +1378,17 @@ function exHistory(exId, sessions) {
   }).filter(Boolean);
 }
 
+// The area's main lift: its biggest compound lift (heaviest weight), logged at least twice if possible.
+// Ties go to the more classic lift (squat before RDL, bench before machine press), then to the one logged more.
+const MAIN_LIFTS = ['squat', 'deadlift', 'bench press', 'overhead press', 'shoulder press', 'barbell row', 'row', 'pull-up', 'chin-up', 'pulldown', 'dip', 'chest press', 'leg press', 'hip thrust', 'lunge', 'press'];
+function mainLift(hist) {
+  const prio = id => { const n = ex(id).name.toLowerCase(); const i = MAIN_LIFTS.findIndex(k => n.includes(k)); return i < 0 ? 99 : i; };
+  const heaviest = h => Math.max(...h.h.map(q => +q.top.w || 0));
+  let pool = hist.filter(h => prio(h.id) < 99);
+  if (!pool.length) pool = hist;
+  if (pool.some(h => h.h.length >= 2)) pool = pool.filter(h => h.h.length >= 2);
+  return pool.slice().sort((x, y) => heaviest(y) - heaviest(x) || prio(x.id) - prio(y.id) || y.h.length - x.h.length)[0];
+}
 function areaStats(area, sessions, weeks) {
   const exIds = data.exercises.filter(x => area.muscles.includes(x.muscle) && x.type !== 'cardio').map(x => x.id);
   const hist = exIds.map(id => ({ id, h: exHistory(id, sessions) })).filter(x => x.h.length);
@@ -1416,7 +1427,7 @@ function renderProgress() {
   function areaCardHtml(a, st) {
       const ch = st.change, up = ch !== null && ch >= 0.5, down = ch !== null && ch <= -0.5;
       const lastSets = st.sets[weeks.indexOf(lastFull)] || 0;
-      const topEx = st.hist.slice().sort((x, y) => y.h.length - x.h.length)[0];
+      const topEx = mainLift(st.hist);
       const topNow = topEx.h[topEx.h.length - 1];
       return `<div class="card area" data-area="${a.name}">
         <div class="row"><div class="grow"><div class="eyebrow">${a.name}</div>
