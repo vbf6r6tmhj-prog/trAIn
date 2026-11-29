@@ -152,6 +152,8 @@
   .pcard { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .pcard.dragging { position: relative; z-index: 20; transition: none; }
   .pcard.dragging > .card { box-shadow: 0 16px 40px rgba(0,0,0,.55); border-color: var(--lime); transform: scale(1.02); }
+  .toggle { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .toggle input { width: 22px; height: 22px; accent-color: var(--lime); flex: none; margin: 0; }
   .empty { text-align: center; color: var(--muted); padding: 32px 0; }
   .toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: .95; }
@@ -678,15 +680,17 @@ async function aiAsk(prompt, opts = {}) {
   for (let turn = 0; turn < 6; turn++) {
     let res;
     try {
+      // Streamed, so data keeps arriving while the AI thinks and searches. Without this, the phone gives up
+      // waiting after about a minute even though the AI carries on (and charges) at the other end.
       res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': version,
           'anthropic-dangerous-direct-browser-access': 'true' },
-        body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, system: opts.cache ? [{ type: 'text', text: sys, cache_control: { type: 'ephemeral' } }] : sys, messages, ...(tools ? { tools } : {}) })
+        body: JSON.stringify({ model: AI_MODEL, max_tokens: 16000, stream: true, system: opts.cache ? [{ type: 'text', text: sys, cache_control: { type: 'ephemeral' } }] : sys, messages, ...(tools ? { tools } : {}) })
       });
-    } catch (e) { throw new Error("Couldn't reach the AI. Check your signal and try again."); }
-    let body = null; try { body = await res.json(); } catch (e) {}
+    } catch (e) { throw new Error("Couldn't reach the AI. Check your signal and try again.\n\n(Details for Claude: fetch failed before a reply: " + (e && e.message || e) + ')'); }
     if (!res.ok) {
+      let body = null; try { body = await res.json(); } catch (e) {}
       const msg = body && body.error && body.error.message || '';
       const detail = `\n\n(Details for Claude: ${res.status} ${body && body.error && body.error.type || ''} ${msg})`.slice(0, 400);
       // Fall back quietly where we can: an older API version, or no web search if it isn't switched on for the account
@@ -698,13 +702,52 @@ async function aiAsk(prompt, opts = {}) {
       if (res.status >= 500) throw new Error('The AI is busy right now. Try again in a minute.' + detail);
       throw new Error('The AI said no.' + detail);
     }
-    const u = body.usage || {};
+    // Read the stream of events and rebuild the reply
+    const blocks = []; let stop = null, u = {};
+    try {
+      const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+      const handle = ev => {
+        if (ev.type === 'message_start') u = Object.assign({}, ev.message && ev.message.usage);
+        else if (ev.type === 'content_block_start') blocks[ev.index] = Object.assign({}, ev.content_block);
+        else if (ev.type === 'content_block_delta') {
+          const b = blocks[ev.index], d = ev.delta || {}; if (!b) return;
+          if (d.type === 'text_delta') b.text = (b.text || '') + d.text;
+          else if (d.type === 'thinking_delta') b.thinking = (b.thinking || '') + d.thinking;
+          else if (d.type === 'signature_delta') b.signature = d.signature;
+          else if (d.type === 'input_json_delta') b._json = (b._json || '') + d.partial_json;
+          else if (d.type === 'citations_delta') (b.citations = b.citations || []).push(d.citation);
+          if (opts.onText && d.type === 'text_delta') opts.onText(blocks.filter(x => x && x.type === 'text').map(x => x.text).join(''));
+        } else if (ev.type === 'content_block_stop') {
+          const b = blocks[ev.index]; if (b && b._json != null) { try { b.input = JSON.parse(b._json || '{}'); } catch (e) { b.input = {}; } delete b._json; }
+        } else if (ev.type === 'message_delta') { if (ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason; Object.assign(u, ev.usage || {}); }
+        else if (ev.type === 'error') { const er = ev.error || {}; throw Object.assign(new Error(er.message || 'stream error'), { apiType: er.type }); }
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+          const data = chunk.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+          if (data) handle(JSON.parse(data));
+        }
+      }
+    } catch (e) {
+      if (e && e.apiType) {
+        if (e.apiType === 'overloaded_error' || e.apiType === 'api_error') throw new Error('The AI is busy right now. Try again in a minute.\n\n(Details for Claude: stream ' + e.apiType + ' ' + e.message + ')');
+        throw new Error('The AI stopped part-way.\n\n(Details for Claude: stream ' + e.apiType + ' ' + e.message + ')');
+      }
+      throw new Error('The connection dropped while the AI was writing. Keep the app open (screen on) until it finishes, then try again.\n\n(Details for Claude: ' + (e && e.message || e) + ')');
+    }
     usage.in += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.05;
     usage.out += u.output_tokens || 0;
     usage.searches += (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
-    out += (body.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-    if (body.stop_reason === 'refusal') throw new Error("The AI declined to write this one. Try again.");
-    if (body.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: body.content }); out = ''; continue; }
+    const content = blocks.filter(Boolean);
+    out += content.filter(b => b.type === 'text').map(b => b.text || '').join('');
+    if (stop === 'refusal') throw new Error("The AI declined to write this one. Try again.");
+    if (stop === 'pause_turn') { messages.push({ role: 'assistant', content }); out = ''; continue; }
+    if (!stop) throw new Error('The connection dropped while the AI was writing. Keep the app open (screen on) until it finishes, then try again.\n\n(Details for Claude: stream ended without a stop reason)');
     break;
   }
   if (!out.trim()) throw new Error('The AI sent back an empty reply. Try again.');
@@ -744,7 +787,7 @@ function splitScore(text) {
 
 // The report card shown on a past session, and the weekly review card on Progress
 function aiCardHtml(id, title, report, what) {
-  if (aiBusy[id]) return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div><div class="ai-wait"><span class="pulse"></span>Writing your ${what}… this takes up to a minute.</div></div>`;
+  if (aiBusy[id]) return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div><div class="ai-wait"><span class="pulse"></span>Writing your ${what}… this can take a minute or two. Keep the app open.</div><div class="md" id="live-${id}"></div></div>`;
   if (report) {
     const { score, body } = splitScore(report.text);
     return `<div class="card ai"><div class="row"><div class="grow"><div class="eyebrow lime">✦ ${title}</div></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}</div>
@@ -759,7 +802,7 @@ function aiCardHtml(id, title, report, what) {
 function wireAiCard(id, promptFn, store, opts) {
   $$(`[data-ai-go="${id}"]`).forEach(b => b.onclick = async () => {
     aiBusy[id] = true; render();
-    try { store(await aiAsk(promptFn(), opts)); save(); toast('Report ready'); }
+    try { store(await aiAsk(promptFn(), { ...opts, onText: liveText(id) })); save(); toast('Report ready'); }
     catch (e) { alertBox(e.message); }
     finally { delete aiBusy[id]; render(); }
   });
@@ -770,6 +813,7 @@ function wireAiCard(id, promptFn, store, opts) {
     catch (e) { sheet(`<h2>Copy this</h2><p class="muted small">Select all and copy, then paste into Claude or ChatGPT.</p><textarea rows="10" readonly>${esc(text)}</textarea>`); }
   });
 }
+const liveText = id => t => { const el = document.getElementById('live-' + id); if (el) el.innerHTML = md(splitScore(t).body); };
 function alertBox(msg) { sheet(`<h2>No report this time</h2><p style="white-space:pre-wrap">${esc(msg)}</p><button class="primary big" data-x>OK</button>`, el => { $('[data-x]', el).onclick = closeSheet; }); }
 
 // ---------- Coach chat ----------
@@ -851,7 +895,7 @@ function renderCoach() {
       ${msgs.length || data.chatAbout ? '' : `<div class="starters">${starters.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
       ${msgs.map(m => m.role === 'user' ? `<div class="bubble me">${esc(m.text)}</div>`
         : `<div class="bubble coach${m.error ? ' err' : ''}"><div class="md">${m.error ? esc(m.text) : md(m.text)}</div>${m.cost != null ? `<div class="muted tiny" style="margin-top:6px">about $${m.cost.toFixed(2)}</div>` : ''}</div>`).join('')}
-      ${chatBusy ? `<div class="bubble coach"><div class="ai-wait" style="margin:0"><span class="pulse"></span>Thinking…</div></div>` : ''}
+      ${chatBusy ? `<div class="bubble coach"><div class="ai-wait" style="margin:0"><span class="pulse"></span>Thinking… keep the app open</div><div class="md" id="live-chat"></div></div>` : ''}
     </div>
     <div class="chatbox"><textarea id="chatIn" rows="2" placeholder="${data.chatAbout ? 'Ask about this report…' : 'Ask your coach…'}" ${chatBusy || !aiKey() ? 'disabled' : ''}></textarea>
       <button class="primary" id="chatSend" ${chatBusy || !aiKey() ? 'disabled' : ''}>Send</button></div>`;
@@ -877,7 +921,7 @@ function renderCoach() {
     try {
       const history = msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text }));
       while (history.length && history[0].role !== 'user') history.shift();
-      const r = await aiAsk(history, { search: 3, system: coachContext(), cache: true });
+      const r = await aiAsk(history, { search: 3, system: coachContext(), cache: true, onText: liveText('chat') });
       msgs.push({ role: 'assistant', text: r.text, cost: r.cost });
     } catch (e) { msgs.push({ role: 'assistant', text: e.message, error: true }); }
     chatBusy = false; save(); if (tab === 'coach' && coachView === 'chat') { render(); window.scrollTo(0, document.body.scrollHeight); }
@@ -1513,7 +1557,11 @@ function renderSettings() {
     <div class="card"><h3>✦ AI coach</h3>
       <p class="muted small">Paste your key from console.anthropic.com (it starts sk-ant-). It stays on this phone only and is never included in backups. Each report is paid from your AI credit, usually a few cents.</p>
       ${aiKey() ? `<div class="row" style="margin-top:6px"><span class="grow">Key saved <span class="muted">(…${esc(aiKey().slice(-4))})</span></span><button class="link danger" id="aiDel">Remove</button></div>`
-        : `<input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="primary big" id="aiSave" style="margin-top:10px">Save key</button>`}</div>
+        : `<input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="primary big" id="aiSave" style="margin-top:10px">Save key</button>`}
+      <hr><div class="eyebrow" style="margin-bottom:6px">Automatic reports</div>
+      <label class="toggle"><input type="checkbox" id="autoSess" ${(data.aiAuto || {}).session ? 'checked' : ''}><span class="grow">Write a report after each session</span></label>
+      <label class="toggle"><input type="checkbox" id="autoWeek" ${(data.aiAuto || {}).week ? 'checked' : ''}><span class="grow">Write the weekly review on Sunday afternoon</span></label>
+      <p class="muted tiny">When these are off, nothing is spent unless you tap a button. If an automatic report fails, it isn't retried by itself.</p></div>
     <div class="card"><h3>Import past workouts</h3>
       <p class="muted small">Paste workout history that Claude has prepared for you, or pick the file. Sessions you already have are skipped, so importing twice is safe.</p>
       <textarea id="impText" rows="3" placeholder="Paste here"></textarea>
@@ -1526,6 +1574,9 @@ function renderSettings() {
     <p class="muted center">${finishedSessions().length} session(s) saved</p>`;
   $('#unit').value = data.unit;
   if ($('#aiSave')) $('#aiSave').onclick = () => { const k = $('#aiKey').value.trim(); if (!/^sk-ant-/.test(k)) return toast('That doesn’t look like a key. It should start sk-ant-'); try { localStorage.setItem(AI_KEY, k); } catch (e) {} toast('Key saved'); render(); };
+  const setAuto = (k, v) => { data.aiAuto = data.aiAuto || {}; data.aiAuto[k] = v; save(); toast(v ? 'Turned on' : 'Turned off'); };
+  $('#autoSess').onchange = e => setAuto('session', e.target.checked);
+  $('#autoWeek').onchange = e => setAuto('week', e.target.checked);
   if ($('#aiDel')) $('#aiDel').onclick = () => { if (confirm('Remove the AI key from this phone?')) { try { localStorage.removeItem(AI_KEY); } catch (e) {} render(); } };
   $('#unit').onchange = e => { data.unit = e.target.value; save(); toast('Saved'); };
   $('#exp').onclick = () => {
@@ -1575,24 +1626,26 @@ function reviewDueWeek() {
   return cands.find(w => !reviews[w] && finishedSessions().some(x => weekOf(x.date) === w)) || null;
 }
 async function autoReports() {
-  if (autoRunning || !aiKey() || !navigator.onLine) return;
+  const ai = data.aiAuto || {};
+  if (autoRunning || !aiKey() || !navigator.onLine || (!ai.session && !ai.week)) return;
   autoRunning = true;
   const since = new Date(); since.setDate(since.getDate() - 14);
   const refresh = () => { if (!(data.current && data.current.open)) render(); };
   try {
-    const todo = finishedSessions().filter(x => x.autoReport && !x.ai && x.date >= dstr(since) && !autoFailed[x.id]).reverse();
+    const todo = !ai.session ? [] : finishedSessions().filter(x => x.autoReport && !x.ai && !x.aiFailed && x.date >= dstr(since) && !autoFailed[x.id]).reverse();
     for (const x of todo) {
       aiBusy[x.id] = true; refresh();
-      try { x.ai = await aiAsk(sessionPrompt(x), { search: 3 }); save(); toast(`${x.dayName} report ready`); }
-      catch (e) { autoFailed[x.id] = e.message; if (editingId === x.id) alertBox(e.message); }
+      try { x.ai = await aiAsk(sessionPrompt(x), { search: 3, onText: liveText(x.id) }); save(); toast(`${x.dayName} report ready`); }
+      catch (e) { autoFailed[x.id] = e.message; x.aiFailed = true; save(); if (editingId === x.id) alertBox(e.message); }
       finally { delete aiBusy[x.id]; refresh(); }
       if (!navigator.onLine) return;
     }
-    const wk = reviewDueWeek(), id = 'week-' + wk;
-    if (wk && !autoFailed[id]) {
+    const wk = ai.week ? reviewDueWeek() : null, id = 'week-' + wk;
+    data.aiFailedWeeks = data.aiFailedWeeks || {};
+    if (wk && !autoFailed[id] && !data.aiFailedWeeks[wk]) {
       aiBusy[id] = true; refresh(); toast('Writing your weekly review…');
-      try { data.reviews = data.reviews || {}; data.reviews[wk] = await aiAsk(weekPrompt(wk), { search: 5 }); save(); toast('Weekly review ready on Progress'); }
-      catch (e) { autoFailed[id] = e.message; if (tab === 'progress') alertBox(e.message); }
+      try { data.reviews = data.reviews || {}; data.reviews[wk] = await aiAsk(weekPrompt(wk), { search: 5, onText: liveText(id) }); save(); toast('Weekly review ready on Progress'); }
+      catch (e) { autoFailed[id] = e.message; data.aiFailedWeeks[wk] = true; save(); if (tab === 'progress') alertBox(e.message); }
       finally { delete aiBusy[id]; refresh(); }
     }
   } finally { autoRunning = false; }
