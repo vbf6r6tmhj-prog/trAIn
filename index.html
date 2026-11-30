@@ -1135,11 +1135,11 @@ ${trendText()}
 
 Write a short, high-level report on the ${s.dayName} session on ${prettyDay(s.date)}. ${who()} wants the big picture, not detail.
 Before writing, use web search (once or twice) to check the current hypertrophy evidence on the most important question this session raises, for example sets per muscle, rep ranges, exercise choice or progression.
-Start with exactly one line in this form: "Score: choice A/3, work B/2, effort C/2, progress D/2, week E/1". The app adds these up into the score out of 10, so don't write a total. Mark each part honestly, in steps of 0.5:
-  choice /3: how well the exercises suit ${who()}'s goals and cover the muscles, accepting sensible variations;
+Start with exactly one line in this form: "Score: progress A/3, effort B/2, work C/2, choice D/2, week E/1". The app adds these up into the score out of 10, so don't write a total. Mark each part honestly, in steps of 0.5:
+  choice /2: how well the exercises suit ${who()}'s goals and cover the muscles, accepting sensible variations;
   work /2: a sensible number of working sets for each muscle, not simply the more the better;
   effort /2: only from reps in reserve and notes actually logged. If none were logged, write "effort -/2";
-  progress /2: weights and reps against the recent ${s.dayName} sessions. If there's no earlier ${s.dayName} to compare, write "progress -/2";
+  progress /3: weights and reps against the recent ${s.dayName} sessions. If there's no earlier ${s.dayName} to compare, write "progress -/2";
   week /1: how it fits the week so far and the plan.
   Full marks means well supported by the log, half means useful but with a clear thing to improve, 0 means a clear mismatch the log shows. "-" means it can't be judged from the log, which is never a punishment.
 Then 3 to 5 one-line "-" bullets covering only what matters most: how it went overall, the progress trend across the recent ${s.dayName} sessions (not just last time), and at least one objective point from the evidence, naming the source briefly in plain words.
@@ -1176,11 +1176,11 @@ ${weightText()}
 ${lastReview ? `\nLast week's review said (for continuity):\n${lastReview.text.slice(0, 3000)}\n` : ''}
 Write a short, high-level weekly review for the week starting ${prettyDate(wk)}. ${who()} wants the big picture, not detail.
 Before writing, use web search (once or twice) to check the current hypertrophy evidence on the most important question this week raises, for example weekly sets per muscle or training frequency.
-Start with exactly one line in this form: "Score: choice A/3, work B/2, effort C/2, progress D/2, week E/1". The app adds these up into the score out of 10, so don't write a total. Mark each part honestly, in steps of 0.5:
-  choice /3: how well the week's exercises suit ${who()}'s goals and balance the muscles;
+Start with exactly one line in this form: "Score: progress A/3, effort B/2, work C/2, choice D/2, week E/1". The app adds these up into the score out of 10, so don't write a total. Mark each part honestly, in steps of 0.5:
+  choice /2: how well the week's exercises suit ${who()}'s goals and balance the muscles;
   work /2: sensible weekly working sets per muscle, not simply the more the better;
   effort /2: only from reps in reserve and notes actually logged. If none were logged, write "effort -/2";
-  progress /2: weights and reps against earlier weeks. If there's nothing to compare, write "progress -/2";
+  progress /3: weights and reps against earlier weeks. If there's nothing to compare, write "progress -/2";
   week /1: sessions done against the weekly target and how they were spread.
   Full marks means well supported by the log, half means useful but with a clear thing to improve, 0 means a clear mismatch the log shows. "-" means it can't be judged from the log, which is never a punishment. A week with no sessions gets "-" for every part.
 Then 4 to 6 one-line "-" bullets: sessions done versus target, whether the balance of weekly sets across muscles fits the evidence (name the source briefly) and ${who()}'s goals, the progression trend over the last few weeks, the body-weight trend if logged, and the single biggest win or watch-out.
@@ -1379,7 +1379,7 @@ function nextTimeLine(sess) {
 }
 // The score line is either the five marked parts ("Score: choice 3/3, work 1.5/2, effort -/2, progress 2/2, week 1/1")
 // or, in older reports, "Score: N/10". The app adds up the parts it can judge and scales to /10.
-const SCORE_PARTS = [['choice', 'Exercise choice', 3], ['work', 'Amount of work', 2], ['effort', 'Effort', 2], ['progress', 'Progress', 2], ['week', 'Fit with the week', 1]];
+const SCORE_PARTS = [['progress', 'Progress', 3], ['effort', 'Effort', 2], ['work', 'Amount of work', 2], ['choice', 'Exercise choice', 2], ['week', 'Fit with the week', 1]];
 function splitScore(text) {
   text = (text || '').replace(TARGETS_RE, '');
   const line = text.match(/^\s*\**Score:?\**\s*([^\n]*)\n?/i);
@@ -1398,8 +1398,8 @@ function splitScore(text) {
 // "How the score works" breakdown, shown when a report is opened
 function partsHtml(text) {
   const { parts } = splitScore(text); if (!parts) return '';
-  return `<div class="parts">${parts.map(x => `<div class="row"><span class="grow">${x.label}</span><b>${x.pts === null ? '<span class="muted">not judged</span>' : `${x.pts}<span class="muted">/${x.max}</span>`}</b></div>`).join('')}
-    ${parts.some(x => x.pts === null) ? `<div class="muted tiny" style="margin-top:4px">Parts the log can't show are left out of the score, not marked down.</div>` : ''}</div>`;
+  return `<div class="parts">${parts.filter(x => x.pts !== null).map(x => `<div class="row"><span class="grow">${x.label}</span><b>${x.pts}<span class="muted">/${x.max}</span></b></div>`).join('')}
+    ${parts.some(x => x.pts === null) ? `<div class="muted tiny" style="margin-top:4px">Scored out of 10 from the parts above.</div>` : ''}</div>`;
 }
 
 // The report card shown on a past session, and the weekly review card on Progress
