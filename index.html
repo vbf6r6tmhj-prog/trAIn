@@ -138,6 +138,9 @@
   .up { color: var(--lime); }
   .down { color: var(--danger); }
   .more { color: var(--lime); font-size: 14px; margin-top: 10px; }
+  .cmprow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .chg { min-width: 74px; text-align: right; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .chg.up, span.up { color: var(--lime); } .chg.down { color: var(--danger); }
   .exrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .spark { width: 70px; height: 24px; flex: none; }
   .spark path { fill: none; stroke: var(--lime); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -1744,10 +1747,11 @@ function renderProgress() {
   if (reviewWeek) blocks.push(['review', aiCardHtml('week-' + reviewWeek, `Weekly review · week of ${prettyDate(reviewWeek)}`, (data.reviews || {})[reviewWeek], 'weekly review')]);
   const target = data.weekTarget || activePlan().days.filter(d => !d.optional).length;
   blocks.push(['sessions', `<div class="card" id="sessCard"><div class="row"><div class="eyebrow grow">Sessions per week</div><button class="link small" id="wkTarget">This week ${perWeek[perWeek.length - 1]} / ${target} ✎</button></div>${barChart(weeks, perWeek, 'sessions', true)}<div class="muted tiny">Tap a bar to see that week's sessions.</div></div>`]);
+  blocks.push(['compare', compareCardHtml(sessions)]);
   blocks.push(['body', weightCardHtml()]);
   cards.forEach(({ a, st }) => blocks.push(['area-' + a.name, areaCardHtml(a, st)]));
   const order = data.progOrder || [];
-  const rank = k => { const i = order.indexOf(k); return i < 0 ? 1000 + blocks.findIndex(b => b[0] === k) : i; };
+  const rank = k => { const i = order.indexOf(k); return i < 0 ? (k === 'compare' ? 0.5 : 1000 + blocks.findIndex(b => b[0] === k)) : i; };
   blocks.sort((x, y) => rank(x[0]) - rank(y[0]));
   function areaCardHtml(a, st) {
       const ch = st.change, up = ch !== null && ch >= 0.5, down = ch !== null && ch <= -0.5;
@@ -1761,7 +1765,8 @@ function renderProgress() {
         <div class="muted small" style="margin-top:6px">${mains.length > 1 ? 'Main lifts' : 'Main lift'}:${mains.map(m => { const best = m.h.reduce((b, q) => (+q.top.w > +b.top.w || (+q.top.w === +b.top.w && +q.top.r > +b.top.r)) ? q : b); return `<div class="mainlift"><b style="color:var(--text)">${esc(ex(m.id).name)}</b> · best ${fmtKg(+best.top.w)} × ${best.top.r} on ${prettyDate(best.date)}</div>`; }).join('')}</div>
         ${openArea === a.name ? `<hr><div class="eyebrow" style="margin-bottom:6px">Each exercise · tap for its chart</div>
           ${st.hist.sort((x, y) => y.h.length - x.h.length).map(x => { const f = x.h[0], l = x.h[x.h.length - 1], pct = x.h.length > 1 ? Math.round((l.e / f.e - 1) * 100) : null;
-            return `<div class="exrow" data-ex="${x.id}"><div class="grow">${esc(ex(x.id).name)}<div class="muted tiny">${x.h.length} session${x.h.length === 1 ? '' : 's'} · latest ${fmtKg(+l.top.w)} × ${l.top.r}</div></div>
+            const pv = x.h.length > 1 ? x.h[x.h.length - 2] : null, c = changeText(l.top, pv && pv.top);
+            return `<div class="exrow" data-ex="${x.id}"><div class="grow">${esc(ex(x.id).name)}<div class="muted tiny">latest ${fmtKg(+l.top.w)} × ${l.top.r} · <span class="${c.c}">${pv ? c.t + ' vs last' : 'first time'}</span></div></div>
               ${spark(x.h.map(p => p.e))}<span class="pct ${pct > 0 ? 'up' : pct < 0 ? 'down' : ''}">${pct === null ? 'new' : (pct > 0 ? '+' : '') + pct + '%'}</span></div>`; }).join('')}`
           : `<div class="more">Show exercises ›</div>`}
       </div>`; }
@@ -1777,6 +1782,7 @@ function renderProgress() {
   makeSortable($('#pcards'), keys => { data.progOrder = keys; save(); });
   $('#wkTarget').onclick = openWeekTarget;
   $$('#sessCard [data-week]').forEach(r => r.onclick = () => { histWeek = r.dataset.week; tab = 'history'; render(); window.scrollTo(0, 0); });
+  $$('[data-cmp]').forEach(b => b.onclick = ev => { ev.stopPropagation(); cmpType = b.dataset.cmp; render(); });
   $$('.area').forEach(c => c.onclick = ev => {
     const r = ev.target.closest('[data-ex]');
     if (r) { progEx = r.dataset.ex; return openExerciseChart(); }
@@ -1784,6 +1790,44 @@ function renderProgress() {
   });
 }
 
+// How a top set changed from the one before: heavier/lighter, else more/fewer reps
+function changeText(now, was) {
+  if (!was) return { t: 'new', c: '' };
+  const dw = Math.round((+now.w - +was.w) * 100) / 100, dr = +now.r - +was.r;
+  if (dw > 0) return { t: `▲ +${dw}${data.unit}`, c: 'up' };
+  if (dw < 0) return { t: `▼ ${dw}${data.unit}`, c: 'down' };
+  if (dr > 0) return { t: `▲ +${dr} rep${dr === 1 ? '' : 's'}`, c: 'up' };
+  if (dr < 0) return { t: `▼ ${dr} rep${dr === -1 ? '' : 's'}`, c: 'down' };
+  return { t: '= same', c: '' };
+}
+const liftVol = x => x.entries.reduce((t, e) => ex(e.exId).type === 'cardio' ? t : t + working(e.sets).reduce((a, st) => a + (+st.w || 0) * (+st.r || 0), 0), 0);
+const topSet = sets => working(sets).filter(st => st.w !== '' && +st.r > 0).reduce((a, st) => (!a || +st.w > +a.w || (+st.w === +a.w && +st.r > +a.r)) ? st : a, null);
+// Latest session of a type against the one before it
+let cmpType = null;
+function compareCardHtml(sessions) {
+  const key = x => x.dayName;
+  const types = [...new Set(sessions.map(key))].filter(k => sessions.filter(x => key(x) === k).length >= 2);
+  if (!types.length) return '';
+  if (!types.includes(cmpType)) cmpType = types[0];
+  const [now, was] = sessions.filter(x => key(x) === cmpType);
+  const v1 = liftVol(now), v0 = liftVol(was), dv = v0 ? Math.round((v1 - v0) / v0 * 100) : null;
+  const n1 = now.entries.reduce((n, e) => n + working(e.sets).length, 0), n0 = was.entries.reduce((n, e) => n + working(e.sets).length, 0);
+  const ids = [...new Set([...now.entries, ...was.entries].map(e => e.exId))].filter(id => ex(id).type !== 'cardio');
+  const rows = ids.map(id => {
+    const a = now.entries.find(e => e.exId === id), b = was.entries.find(e => e.exId === id);
+    const ta = a && topSet(a.sets), tb = b && topSet(b.sets);
+    if (!ta) return `<div class="cmprow muted"><span class="grow">${esc(ex(id).name)}</span><span class="small">not done this time</span></div>`;
+    const c = changeText(ta, tb);
+    return `<div class="cmprow"><span class="grow">${esc(ex(id).name)}${tb ? `<div class="muted tiny">was ${esc(setText(id, tb))}</div>` : ''}</span><b class="small">${esc(setText(id, ta))}</b><span class="chg ${c.c}">${c.t}</span></div>`;
+  }).join('');
+  const fmt = n => Math.round(n).toLocaleString('en-GB');
+  return `<div class="card" id="cmpCard"><div class="eyebrow">Last session vs the one before</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${types.map(t => `<button class="chip ${t === cmpType ? 'on' : ''}" data-cmp="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <div class="muted small" style="margin-top:8px">${prettyDay(now.date)} vs ${prettyDay(was.date)}</div>
+    <div class="statgrid"><div><b>${fmt(v1)}${data.unit}</b><span class="muted tiny">lifted ${dv === null ? '' : `<span class="${dv > 0 ? 'up' : dv < 0 ? 'down' : ''}">${dv > 0 ? '▲' : dv < 0 ? '▼' : ''}${Math.abs(dv)}%</span>`}</span></div>
+      <div><b>${n1}</b><span class="muted tiny">sets (was ${n0})</span></div><div><b>${now.effort || '–'}</b><span class="muted tiny">effort${was.effort ? ` (was ${was.effort})` : ''}</span></div></div>
+    <div style="margin-top:10px">${rows}</div></div>`;
+}
 function openExerciseChart() {
   const draw = () => {
     const pts = exHistory(progEx, finishedSessions()).map(p => ({ ...p, v: progMetric === 'top' ? +p.top.w : p.e }));
@@ -1793,7 +1837,12 @@ function openExerciseChart() {
         <button class="chip ${progMetric === 'top' ? 'on' : ''}" data-metric="top">Top weight</button>
         <button class="chip ${progMetric === 'e1rm' ? 'on' : ''}" data-metric="e1rm">Estimated 1-rep max</button></div>
       ${lineChart(pts)}
-      <div id="ptip" class="muted small" style="min-height:22px;margin-top:4px">Tap a point for that session.</div>`;
+      <div id="ptip" class="muted small" style="min-height:22px;margin-top:4px">Tap a point for that session.</div>
+      <div class="eyebrow" style="margin-top:12px">Every session</div>
+      ${(() => { let bw = -1, br = -1; const rows = pts.map((p, i) => { const pb = i > 0 && (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)); if (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)) { bw = +p.top.w; br = +p.top.r; }
+          const c = changeText(p.top, i ? pts[i - 1].top : null);
+          return `<div class="cmprow"><span class="grow">${prettyDate(p.date)}${pb ? ' <span class="lime">★</span>' : ''}<div class="muted tiny">${esc(setsText(progEx, p.sets))}</div></span><span class="chg ${c.c}">${i ? c.t : 'first'}</span></div>`; });
+        return rows.reverse().join(''); })()}`;
     $('[data-x]', $('#exsheet')).onclick = closeSheet;
     $$('[data-metric]', $('#exsheet')).forEach(b => b.onclick = () => { progMetric = b.dataset.metric; draw(); });
     $$('[data-pt]', $('#exsheet')).forEach(c => c.onclick = () => {
