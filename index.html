@@ -340,6 +340,16 @@ function wideFlyFix(d) {
   if (c && w) [...(d.sessions || []), ...(d.current ? [d.current] : [])].forEach(x => { if (x.date === '2026-11-30') x.entries.forEach(e => { if (e.exId === c.id) e.exId = w.id; if (e.swappedFrom === c.id) e.swappedFrom = w.id; }); });
   d.wideFlyFix = true; return d;
 }
+// Jonny confirmed (30 Nov) the latest Cable fly session before today was also wide; older ones are unknown and stay as Cable fly
+function wideFlyFix2(d) {
+  if (d.wideFlyFix2) return d;
+  const c = d.exercises.find(x => x.name === 'Cable fly'), w = d.exercises.find(x => x.name === 'Wide cable fly');
+  if (c && w) {
+    const x = (d.sessions || []).filter(x => x.date < '2026-11-30' && x.entries.some(e => e.exId === c.id)).sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (x) x.entries.forEach(e => { if (e.exId === c.id) e.exId = w.id; if (e.swappedFrom === c.id) e.swappedFrom = w.id; });
+  }
+  d.wideFlyFix2 = true; return d;
+}
 function rirToRanges(d) {
   if (d.rirRanges) return d;
   const fix = st => { if (st.rir === '' || st.rir == null || rirOpts().includes(st.rir)) return; const n = st.rir === '5+' ? 5 : +st.rir; st.rir = n <= 0 ? '0-1' : n === 1 ? '1-2' : '2-3'; };
@@ -349,7 +359,7 @@ function rirToRanges(d) {
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d && d.version === 2) { const u = wideFlyFix(rirToRanges(addLibrary(upgradePlan(d)))); if (!u.profile && !u.needsSetup) u.profile = { ...FIRST_PROFILE }; return u; }
+    if (d && d.version === 2) { const u = wideFlyFix2(wideFlyFix(rirToRanges(addLibrary(upgradePlan(d))))); if (!u.profile && !u.needsSetup) u.profile = { ...FIRST_PROFILE }; return u; }
   } catch (e) {}
   const d = addLibrary(seed());
   d.needsSetup = true; d.profile = null;
