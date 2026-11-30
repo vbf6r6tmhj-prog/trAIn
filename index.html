@@ -459,6 +459,52 @@ function bestFor(exId) {
   data.sessions.forEach(s => s.entries.forEach(e => { if (e.exId === exId) working(e.sets).forEach(st => { if (st.w !== '' && st.w != null && (best === null || +st.w > best)) best = +st.w; }); }));
   return best;
 }
+// One-line form reminder per exercise, matched on the name (most specific first). Written in, so no AI cost.
+const FORM_TIPS = [
+  [/pec deck|fly/i, (n) => /reverse/i.test(n) ? 'Slight bend in the elbows, lead with the backs of your hands, squeeze between the shoulder blades, no shrugging.' : 'Shoulders back and down, chest up, soft fixed bend in the elbows. Hug a big tree and squeeze the chest.'],
+  [/dips/i, 'Shoulders down away from your ears, lean slightly forward, lower until your shoulders are just below your elbows, no bouncing.'],
+  [/incline.*(press)|incline machine/i, 'Shoulder blades pinned back, elbows about 45° from your body, lower under control to the upper chest.'],
+  [/close-grip bench/i, 'Hands shoulder-width, elbows tucked close to your sides, lower to the lower chest.'],
+  [/bench press|chest press|dumbbell press/i, 'Shoulder blades squeezed back and down, feet planted, elbows about 45° from your body, lower with control.'],
+  [/pulldown(?!.*straight)|pull-up|chin-up/i, (n) => /straight/i.test(n) ? 'Arms nearly straight, sweep the bar to your thighs from the lats, no swinging.' : 'Chest up, pull your elbows down to your sides, squeeze the lats, control the way up.'],
+  [/straight-arm/i, 'Arms nearly straight, sweep the bar to your thighs from the lats, no swinging.'],
+  [/face pull/i, 'Pull the rope towards your forehead, elbows high, finish with your hands beside your ears.'],
+  [/row/i, (n) => /machine|cable|chest-supported|t-bar|seated/i.test(n) ? 'Chest tall, lead with the elbows, squeeze the shoulder blades together, slow on the way back.' : 'Flat back braced, pull towards your hip, squeeze the shoulder blades, no jerking.'],
+  [/shoulder press|overhead press|arnold/i, 'Ribs down and core braced, press straight up without arching your lower back, elbows slightly in front.'],
+  [/lateral raise/i, 'Lead with the elbows, raise to shoulder height, no swinging or shrugging, slow on the way down.'],
+  [/front raise/i, 'Raise to shoulder height with a small bend in the elbows, no swinging.'],
+  [/rear delt/i, 'Chest on the pad, lead with the backs of your hands, no shrugging.'],
+  [/shrug/i, 'Lift straight up towards your ears, hold a second, no rolling the shoulders.'],
+  [/preacher|concentration/i, 'Upper arm stays on the pad, full stretch at the bottom, squeeze at the top.'],
+  [/hammer/i, 'Thumbs up, elbows pinned to your sides, no swinging.'],
+  [/curl(?!.*leg)/i, (n) => /leg|nordic/i.test(n) ? '' : 'Elbows pinned to your sides, no swinging, lower slowly for a full stretch.'],
+  [/pushdown/i, 'Elbows pinned to your sides, lock out fully at the bottom, control the way up.'],
+  [/overhead.*extension|skull/i, 'Elbows stay pointing forward and still, get a deep stretch behind the head, extend fully.'],
+  [/glute kickback/i, 'Hips square, squeeze the glute, no arching your lower back.'],
+  [/push-ups/i, 'Body in one straight line, elbows about 45° from your body, chest to just above the floor.'],
+  [/nordic/i, 'Knees anchored, hips straight, lower yourself as slowly as you can.'],
+  [/adductor/i, 'Sit tall, squeeze in with the inner thighs, slow on the way out.'],
+  [/kickback/i, 'Upper arm parallel to the floor and still, straighten the arm fully.'],
+  [/romanian/i, 'Soft knees, push your hips back, bar close to your legs, flat back, stop when the hamstrings are stretched.'],
+  [/deadlift/i, 'Brace hard, bar close to your shins, push the floor away, keep your back flat throughout.'],
+  [/split squat|lunge/i, 'Torso tall, front knee tracks over the toes, lower under control.'],
+  [/squat/i, 'Brace your core, chest up, knees tracking over your toes, sit down between your hips, drive through mid-foot.'],
+  [/leg press(?!.*calf)/i, 'Lower back stays flat on the pad, knees track over toes, don\'t lock out hard at the top.'],
+  [/leg extension/i, 'Back against the pad, squeeze the quads hard at the top, lower slowly.'],
+  [/leg curl|nordic/i, 'Hips pressed into the pad, curl all the way, lower slowly.'],
+  [/abductor/i, 'Sit or stand tall, push out with the hips not the back, slow on the way in.'],
+  [/hip thrust|glute bridge/i, 'Chin tucked, ribs down, drive through the heels and squeeze the glutes at the top.'],
+  [/calf/i, 'Full stretch at the bottom, pause, then rise as high as you can.'],
+  [/back extension/i, 'Hinge at the hips, keep your back neutral, don\'t over-arch at the top.'],
+  [/crunch/i, 'Curl your ribs towards your hips, don\'t pull with the arms.'],
+  [/leg raise/i, 'Tilt the pelvis up at the top, no swinging.'],
+  [/ab wheel/i, 'Ribs down and glutes tight, only go as far as you can without your lower back sagging.'],
+];
+function formTip(exId) {
+  const x = ex(exId); if (!x || x.type === 'cardio') return '';
+  for (const [re, tip] of FORM_TIPS) if (re.test(x.name)) { const t = typeof tip === 'function' ? tip(x.name) : tip; if (t) return t; }
+  return '';
+}
 // "Weighted dips", "Weighted pull-up": the kg logged is added on top of body weight
 function isAdded(exId) { return /^weighted\b/i.test(ex(exId).name || ''); }
 function setText(exId, st) {
@@ -936,6 +982,7 @@ function renderLogging(s) {
       <div class="row" style="margin-top:4px"><div class="muted small grow">${esc(xx.muscle)}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div><button class="link" id="quickSwap">⇄ Swap</button><button class="link danger" id="rmEx" style="margin-left:16px">Remove</button></div>
       <div class="lasttime">${last ? `<span class="muted">Last ${prettyDate(last.date)}${last.same === false && s.dayId ? ` (${esc(last.from)})` : ''}</span> <b>${esc(setsText(en.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
       ${aim ? `<div class="lasttime aim"><span class="lime">${aim.coach ? '✦ ' : ''}Aim</span> <b>${esc(aim.text)}</b>${aim.coach ? '' : ' <span class="muted tiny">auto</span>'}</div>` : ''}
+      ${formTip(en.exId) ? `<div class="lasttime tip"><span class="lime">Form</span> ${esc(formTip(en.exId))}</div>` : ''}
       ${lastNote(en.exId, s.id) ? `<div class="lasttime note"><span class="muted">📝 Last note</span> ${esc(lastNote(en.exId, s.id))}</div>` : ''}
       <textarea id="exNote" rows="1" class="exnote" placeholder="📝 Notes on this exercise, e.g. seat 4">${esc(en.note || '')}</textarea>
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
