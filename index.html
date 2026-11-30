@@ -75,7 +75,8 @@
   /* Logging */
   .strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
   .strip::-webkit-scrollbar { display: none; }
-  .lasttime { background: var(--field); border-radius: 12px; padding: 10px 12px; margin-top: 12px; font-size: 15px; }
+  .lasttime { background: var(--field); border-radius: 12px; padding: 8px 12px; margin-top: 10px; font-size: 15px; }
+  .lasttime.note { margin-top: 8px; }
   .lasttime.aim { margin-top: 8px; box-shadow: inset 3px 0 0 var(--lime); }
   .lasttime.aim .lime { color: var(--lime); font-weight: 600; }
   .logged { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
@@ -455,7 +456,7 @@ function suggestion(s, e) {
   const last = lastFor(e.exId, s.id);
   const lw = last ? working(last.sets) : [];
   const src = lw[n] || e.sets[e.sets.length - 1] || lw[lw.length - 1];
-  return { w: src ? num(src.w) : '', r: src ? num(src.r) : '' };
+  return { w: e.keepW !== undefined ? e.keepW : src ? num(src.w) : '', r: src ? num(src.r) : '' };
 }
 
 // Sheet to set how many sessions a week you're aiming for
@@ -798,20 +799,21 @@ function renderLogging(s) {
         <span class="muted chev">${open ? '⌃' : '⌄'}</span></div>`;
     const peek = `<div class="expeek">${last ? `<div><span class="muted">Last${last.same === false && s.dayId ? ` (${esc(last.from)})` : ''} ·</span> ${esc(setsText(en.exId, last.sets))}</div>` : `<div class="muted">First time</div>`}
         ${aim ? `<div><span class="lime">✦ Aim ·</span> ${esc(aim.text)}</div>` : ''}
-        ${exNote(en.exId) ? `<div class="muted">📝 ${esc(exNote(en.exId))}</div>` : ''}</div>`;
+        ${en.note ? `<div class="muted">📝 ${esc(en.note)}</div>` : ''}</div>`;
     if (!open) return `<div class="excard" data-pk="${i}">${head}${peek}</div>`;
     const swap = !en.swappedFrom && lastSwapFor(en.exId, s.id), best = bestFor(en.exId);
     let workN = 0;
     return `<div class="excard open" data-pk="${i}" id="openex">${head}
       <div class="row" style="margin-top:4px"><div class="muted small grow">${esc(xx.muscle)}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div><button class="link" id="quickSwap">⇄ Swap</button><button class="link danger" id="rmEx" style="margin-left:16px">Remove</button></div>
-      <div class="lasttime">${last ? `Last time · ${prettyDate(last.date)}${last.same === false && s.dayId ? ` · in ${esc(last.from)}` : ''}<br><b>${esc(setsText(en.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
-      ${aim ? `<div class="lasttime aim"><span class="lime">✦ Aim for</span> · from the AI report<br><b>${esc(aim.text)}</b></div>` : ''}
-      <textarea id="exNote" rows="1" class="exnote" placeholder="📝 Note for next time, e.g. seat 4">${esc(exNote(en.exId))}</textarea>
+      <div class="lasttime">${last ? `<span class="muted">Last ${prettyDate(last.date)}${last.same === false && s.dayId ? ` (${esc(last.from)})` : ''}</span> <b>${esc(setsText(en.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
+      ${aim ? `<div class="lasttime aim"><span class="lime">✦ Aim</span> <b>${esc(aim.text)}</b></div>` : ''}
+      ${lastNote(en.exId, s.id) ? `<div class="lasttime note"><span class="muted">📝 Last note</span> ${esc(lastNote(en.exId, s.id))}</div>` : ''}
+      <textarea id="exNote" rows="1" class="exnote" placeholder="📝 Notes on this exercise, e.g. seat 4">${esc(en.note || '')}</textarea>
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
       ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="logged" data-edit="${si}">
           <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(en.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}${st.pb ? '<span class="tag pb">★ new best</span>' : ''}</span><span class="muted">✎</span></div>`; }).join('')}</div>` : ''}
-      <div class="row" style="margin-top:16px"><h3 class="grow">${draft.editIndex !== null ? 'Edit set' : (draft.warm ? 'Warm-up set' : 'Set ' + (working(en.sets).length + 1))}</h3>
-        ${cardio ? '' : `<span class="toggle ${draft.warm ? 'on' : ''}" id="warm"><i></i>Warm-up</span>`}</div>
+      <div class="row" style="margin-top:16px"><h3 class="grow">${draft.editIndex !== null ? 'Edit set' : 'Set ' + (working(en.sets).length + 1)}</h3>
+</div>
       <div class="row" style="margin-top:14px;align-items:flex-start">
         <div class="grow"><div class="field-label">${cardio ? 'Level' : 'Weight'} <span>${cardio ? '(optional)' : data.unit}</span></div>
           <div class="stepper"><button data-step="w:-${wStep}">−</button><input type="number" inputmode="decimal" step="any" id="dw" value="${draft.w}"><button data-step="w:${wStep}">+</button></div></div>
@@ -832,7 +834,7 @@ function renderLogging(s) {
     ${s.entries.length ? `<div class="muted tiny" style="margin-top:10px">Tap an exercise to log it. Press and hold to move it.</div>` : `<div class="empty">No exercises yet.</div>`}
     <div id="exlist">${s.entries.map(row).join('')}</div>
     <button class="outline big" id="addEx" style="margin-top:4px">+ Add an exercise</button>
-    <div class="card"><label class="field" for="notes" style="margin-top:0">Session notes</label>
+    <div class="card"><label class="field" for="notes" style="margin-top:0">General notes</label>
       <textarea id="notes" rows="2" placeholder="How did it feel? Any changes?">${esc(s.notes)}</textarea></div>
     <div class="center" style="margin:8px 0 20px"><button class="link danger" id="discard">Delete this session</button></div>`;
 
@@ -854,7 +856,7 @@ function renderLogging(s) {
   $('#discard').onclick = () => { if (confirm('Delete this whole session? Nothing from it will be saved.')) { data.current = null; draft = null; rerender(); } };
   if (!e) return;
   $('#quickSwap').onclick = () => openQuickSwap(s, fi);
-  $('#exNote').oninput = ev => { data.exNotes = data.exNotes || {}; const v = ev.target.value.trim(); if (v) data.exNotes[e.exId] = ev.target.value; else delete data.exNotes[e.exId]; save(); };
+  $('#exNote').oninput = ev => { if (ev.target.value.trim()) e.note = ev.target.value; else delete e.note; save(); };
   $('#rmEx').onclick = () => { if (e.sets.length && !confirm(`${x.name} has logged sets. Remove it anyway?`)) return; s.entries.splice(fi, 1); s.focus = -1; draft = null; rerender(); toast('Exercise removed'); };
   const swap = !e.swappedFrom && lastSwapFor(e.exId, s.id);
   if ($('#reswap')) $('#reswap').onclick = () => { s.entries[fi] = { exId: swap.exId, target: e.target, swappedFrom: e.exId, sets: [] }; draft = null; rerender(); };
@@ -864,11 +866,11 @@ function renderLogging(s) {
     const [k, d] = b.dataset.step.split(':'); const cur = +draft[k] || 0;
     draft[k] = Math.max(0, Math.round((cur + +d) * 100) / 100); $(k === 'w' ? '#dw' : '#dr').value = draft[k];
   });
-  if ($('#warm')) $('#warm').onclick = () => { draft.warm = !draft.warm; render(); };
   if ($('#rir')) $('#rir').onchange = ev => draft.rir = ev.target.value;
   $('#log').onclick = () => {
     if (draft.r === '' || (!cardio && draft.w === '' && !confirm('No weight entered. Log it as bodyweight (0)?'))) { if (draft.r === '') toast(cardio ? 'Enter the minutes first' : 'Enter the reps first'); return; }
     const st = { w: num(draft.w) === '' ? 0 : num(draft.w), r: num(draft.r), warm: !!draft.warm, rir: draft.rir ?? '' };
+    if (draft.editIndex === null && !cardio && st.w !== suggestion(s, e).w) e.keepW = st.w;   // changed the weight: keep it for the next sets
     if (draft.editIndex !== null) { e.sets[draft.editIndex] = st; draft = null; toast('Set updated'); }
     else {
       if (!cardio && !st.warm && st.r > 0) {
@@ -894,6 +896,7 @@ function renderEditPast(s) {
     <div class="card"><label class="field" style="margin-top:0">Date</label><input type="date" id="sdate" value="${s.date}">
       ${s.effort ? `<div class="muted small" style="margin-top:10px">Effort ${s.effort}/10</div>` : ''}</div>
     ${s.entries.map((e, ei) => `<div class="card"><div class="row"><h3 class="grow">${esc(ex(e.exId).name)}</h3><button class="icon danger" data-delex="${ei}">✕</button></div>
+      ${e.note ? `<div class="muted small">📝 ${esc(e.note)}</div>` : ''}
       ${e.sets.map((st, si) => `<div class="row" style="margin-top:8px">${st.warm ? '<span class="tag" style="margin:0">W</span>' : ''}
         <input type="number" inputmode="decimal" step="any" value="${st.w}" data-k="w" data-e="${ei}" data-s="${si}" aria-label="Weight">
         <span class="muted">×</span><input type="number" inputmode="numeric" value="${st.r}" data-k="r" data-e="${ei}" data-s="${si}" aria-label="Reps">
@@ -951,7 +954,7 @@ function sessionText(s) {
   s.entries.forEach(e => {
     const x = ex(e.exId);
     const sets = e.sets.map(st => x.type === 'cardio' ? `${st.r || '?'} min${st.w ? ' at level ' + st.w : ''}` : `${st.w === '' ? '?' : st.w}${data.unit} x ${st.r === '' ? '?' : st.r}${st.warm ? ' (warm-up)' : ''}${st.rir !== '' && st.rir != null ? ` (${st.rir === 'failed' ? 'taken to failure' : st.rir + ' reps in reserve'})` : ''}`);
-    lines.push(`- ${x.name} [${x.muscle}]${e.swappedFrom ? ` (instead of ${ex(e.swappedFrom).name})` : ''}: ${sets.join(', ') || 'no sets'}`);
+    lines.push(`- ${x.name} [${x.muscle}]${e.swappedFrom ? ` (instead of ${ex(e.swappedFrom).name})` : ''}: ${sets.join(', ') || 'no sets'}${e.note ? ` (note: ${e.note})` : ''}`);
   });
   if (s.notes) lines.push(`Notes: ${s.notes}`);
   return lines.join('\n');
@@ -1339,7 +1342,11 @@ function sheet(html, wire) {
 }
 function closeSheet() { $('#sheet').innerHTML = ''; }
 
-const exNote = id => (data.exNotes || {})[id] || '';
+// The note from the last time you did this exercise (falls back to the older one-note-per-exercise store)
+function lastNote(exId, skipId) {
+  for (const x of finishedSessions()) { if (x.id === skipId) continue; const e = x.entries.find(en => en.exId === exId && en.note); if (e) return e.note; }
+  return (data.exNotes || {})[exId] || '';
+}
 // Swap for a similar exercise: same muscle, ones you've done before first, each with its last time
 function openQuickSwap(s, ei) {
   const e = s.entries[ei], x = ex(e.exId), inSession = new Set(s.entries.map(en => en.exId));
