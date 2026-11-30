@@ -1667,6 +1667,19 @@ function sheet(html, wire) {
 }
 function closeSheet() { $('#sheet').innerHTML = ''; }
 // In-app confirm (instead of the browser's white box). Resolves true or false.
+// In-app text question (instead of the browser's white prompt box). Resolves to the text, or null if cancelled.
+function askText(title, value = '', yes = 'Save') {
+  return new Promise(res => {
+    const done = v => { closeSheet(); res(v); };
+    sheet(`<h2>${esc(title)}</h2><input id="askTxt" value="${esc(value)}" style="margin:6px 0 14px">
+      <button class="primary big" data-yes>${esc(yes)}</button><button class="outline big" data-no style="margin-top:8px">Cancel</button>`, el => {
+      const i = $('#askTxt', el); setTimeout(() => { i.focus(); i.select(); }, 50);
+      $('[data-yes]', el).onclick = () => done(i.value.trim() || null);
+      i.onkeydown = ev => { if (ev.key === 'Enter') done(i.value.trim() || null); };
+      $('[data-no]', el).onclick = () => done(null);
+    });
+  });
+}
 function ask(msg, yes = 'Yes', danger = true) {
   return new Promise(res => {
     const done = v => { closeSheet(); res(v); };
@@ -2540,16 +2553,20 @@ function renderHistory() {
 }
 
 // ---------- Plan ----------
+// Which saved plan the Plan tab is showing (null = the one in use). Looking at a plan doesn't switch to it.
+let planViewId = null;
 function renderPlan() {
-  const p = activePlan();
+  if (planViewId && !data.plans.some(x => x.id === planViewId)) planViewId = null;
+  const p = data.plans.find(x => x.id === planViewId) || activePlan(), inUse = p.id === data.activePlanId;
   let html = `<h1 style="margin-top:16px">Plan</h1>
     <div class="card"><div class="eyebrow" style="margin-bottom:6px">Your plans</div>
-    ${data.plans.map(x => `<div class="planrow"><div class="grow"><b>${esc(x.name)}</b><div class="muted tiny">${x.days.length} session${x.days.length === 1 ? '' : 's'}${x.created ? ' · made ' + prettyDate(x.created) : ''}</div></div>
-      ${x.id === p.id ? '<span class="lime small">In use</span>' : `<button class="soft" data-puse="${x.id}">Use</button>`}
-      <button class="icon" data-pmenu="${x.id}" aria-label="Plan options">⋯</button></div>`).join('')}
-    <div class="row" style="margin-top:12px"><button class="primary grow" id="sharePlan">Share this plan</button><button class="outline grow" id="newPlan">+ New plan</button></div>
-    <p class="muted tiny" style="margin-top:8px">Switching plans keeps everything. Your history stays, and you can switch back any time.</p></div>
-    <div class="eyebrow" style="margin:18px 0 4px">Editing</div>
+    <div class="row"><select id="planPick" class="grow" style="font-weight:700">${data.plans.map(x => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}${x.id === data.activePlanId ? ' (in use)' : ''}</option>`).join('')}</select>
+      <button class="icon" data-pmenu="${p.id}" aria-label="Plan options">⋯</button></div>
+    <div class="muted tiny" style="margin-top:6px">${p.days.length} session${p.days.length === 1 ? '' : 's'}${p.created ? ' · made ' + prettyDate(p.created) : ''}</div>
+    ${inUse ? `<div class="lime small" style="margin-top:10px">✓ This is the plan you're using</div>` : `<button class="primary big" data-puse="${p.id}" style="margin-top:12px">Use this plan</button><div class="muted tiny center" style="margin-top:4px">You're looking at it, not using it. "${esc(activePlan().name)}" is still in use.</div>`}
+    <div class="row" style="margin-top:12px"><button class="outline grow" id="sharePlan">Share</button><button class="outline grow" id="newPlan">+ New plan</button></div>
+    <p class="muted tiny" style="margin-top:8px">Each plan stays exactly as you left it when you switch away and back. Your history is never changed by switching. To try changes without touching a plan, use ⋯ › Make a copy and change the copy.</p></div>
+    <div class="eyebrow" style="margin:18px 0 4px">Editing ${inUse ? 'the plan in use' : `"${esc(p.name)}"`} · changes save straight away</div>
     <input id="pname" value="${esc(p.name)}" style="font-weight:700">`;
   p.days.forEach((d, di) => {
     html += `<div class="card">
@@ -2578,14 +2595,15 @@ function renderPlan() {
 
   const rerender = () => { save(); render(); };
   $('#pname').onchange = ev => { p.name = ev.target.value.trim() || p.name; save(); };
-  const copyPlan = src => {
-    const name = prompt('Name for the new plan', src.name.replace(/\s*\(copy\)$/, '') + ' (copy)');
+  const copyPlan = async src => {
+    const name = await askText('Name for the copy', src.name.replace(/\s*\(copy\)$/, '') + ' (copy)', 'Make the copy');
     if (!name) return;
     const copy = JSON.parse(JSON.stringify(src)); copy.id = uid(); copy.name = name.trim(); copy.created = todayStr();
     copy.days.forEach(d => { d.copyOf = d.id; d.id = uid(); });
-    data.plans.push(copy); data.activePlanId = copy.id; rerender(); toast('Copy made and in use'); window.scrollTo(0, 0); askCycle();
+    data.plans.push(copy); planViewId = copy.id; rerender(); toast('Copy made. Change it here, then tap Use this plan if you want it'); window.scrollTo(0, 0);
   };
-  $$('[data-puse]').forEach(b => b.onclick = () => { data.activePlanId = b.dataset.puse; rerender(); toast('Switched plan'); askCycle(); });
+  $$('[data-puse]').forEach(b => b.onclick = () => { data.activePlanId = b.dataset.puse; planViewId = null; rerender(); toast('Switched plan'); askCycle(); });
+  $('#planPick').onchange = ev => { planViewId = ev.target.value === data.activePlanId ? null : ev.target.value; render(); };
   $('#sharePlan').onclick = () => sharePlan(p);
   $('#newPlan').onclick = () => sheet(`<h2>New plan</h2><p class="muted small">Your current plan stays saved, so you can switch back.</p>
       <button class="pick" data-a="copy">Copy "${esc(p.name)}" and change it</button>
@@ -2593,14 +2611,14 @@ function renderPlan() {
       <button class="pick" data-a="blank">Start from scratch</button>
       <button class="pick" data-a="paste">Paste a plan link someone sent you</button>
       <button class="pick" data-a="cancel">Cancel</button>`, el => {
-    $$('[data-a]', el).forEach(x => x.onclick = () => {
+    $$('[data-a]', el).forEach(x => x.onclick = async () => {
       const a = x.dataset.a; closeSheet();
       if (a === 'copy') copyPlan(p);
       if (a === 'tpl') { setup = null; data.needsSetup = true; save(); render(); }
       if (a === 'paste') pastePlanLink(() => offerSharedPlan());
-      if (a === 'blank') { const name = prompt('Name for the new plan', 'New plan'); if (!name) return;
+      if (a === 'blank') { const name = await askText('Name for the new plan', 'New plan', 'Create plan'); if (!name) return;
         const pl = { id: uid(), name: name.trim(), created: todayStr(), days: [{ id: uid(), name: 'Day 1', blurb: '', weekday: -1, items: [] }] };
-        data.plans.push(pl); data.activePlanId = pl.id; rerender(); askCycle(); }
+        data.plans.push(pl); data.activePlanId = pl.id; planViewId = null; rerender(); askCycle(); }
     });
   });
   $$('[data-pmenu]').forEach(b => b.onclick = () => {
@@ -2614,7 +2632,7 @@ function renderPlan() {
         const a = x.dataset.a; closeSheet();
         if (a === 'share') sharePlan(pl);
         if (a === 'copy') copyPlan(pl);
-        if (a === 'del' && await ask(`Delete "${pl.name}"? Sessions you did with it stay in History.`, 'Delete plan')) { data.plans = data.plans.filter(x => x !== pl); rerender(); }
+        if (a === 'del' && await ask(`Delete "${pl.name}"? Sessions you did with it stay in History.`, 'Delete plan')) { data.plans = data.plans.filter(x => x !== pl); planViewId = null; rerender(); }
       });
     });
   });
