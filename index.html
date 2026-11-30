@@ -140,12 +140,17 @@
   .more { color: var(--lime); font-size: 14px; margin-top: 10px; }
   .parts { margin: 10px 0 6px; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,0.04); font-size: 14px; }
   .parts .row { padding: 3px 0; }
-  .pcard { position: relative; }
+  .pcard { position: relative; overflow: hidden; }
   .pcard > .pinner { position: relative; z-index: 1; transition: transform .2s; touch-action: pan-y; }
   .pcard > .pinner.dragging { transition: none; }
   .pcard > .swipe-x { top: 14px; bottom: 14px; border-radius: 0 16px 16px 0; width: 96px; font-size: 15px; }
   .cardtick { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; cursor: pointer; }
   .cardtick input { width: 22px; height: 22px; accent-color: var(--lime); flex: none; margin: 0; }
+  .hswipe { position: relative; overflow: hidden; }
+  .hswipe > .pinner { position: relative; z-index: 1; transition: transform .2s; touch-action: pan-y; }
+  .hswipe > .pinner.dragging { transition: none; }
+  .hswipe > .swipe-x { top: 14px; bottom: 14px; width: 96px; font-size: 15px; }
+  .swipe-x.left { left: 0; right: auto; border-radius: 16px 0 0 16px; }
   .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 13px; color: var(--muted); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
   .cmprow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
@@ -1940,16 +1945,17 @@ function renderProgress() {
 // ---------- Flexible Progress cards ----------
 let progBlockNames = [];
 // Swipe a row left to show the button behind it; a tap while open closes it again
-function swipeReveal(el, W) {
+function swipeReveal(el, W, dir = 'left') {
+  const sg = dir === 'right' ? -1 : 1;
   let x0 = null, y0 = 0, dx = 0, open = false, moved = false;
   const set = v => { el.style.transform = v ? `translateX(${v}px)` : ''; };
   el.addEventListener('pointerdown', ev => { x0 = ev.clientX; y0 = ev.clientY; dx = 0; moved = false; el.classList.add('dragging'); });
   el.addEventListener('pointermove', ev => {
     if (x0 === null || document.body.classList.contains('sorting')) return; const d = ev.clientX - x0;
     if (!moved && Math.abs(d) < 10) return; if (!moved && Math.abs(ev.clientY - y0) > Math.abs(d)) { x0 = null; el.classList.remove('dragging'); return; }
-    moved = true; dx = Math.max(-W - 20, Math.min(0, d + (open ? -W : 0))); set(dx);
+    moved = true; dx = sg * Math.max(-W - 20, Math.min(0, sg * d + (open ? -W : 0))); set(dx);
   });
-  const end = () => { if (x0 === null) return; x0 = null; el.classList.remove('dragging'); if (moved) { open = dx < -W / 2; set(open ? -W : 0); } };
+  const end = () => { if (x0 === null) return; x0 = null; el.classList.remove('dragging'); if (moved) { open = sg * dx < -W / 2; set(open ? -sg * W : 0); } };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   el.addEventListener('click', ev => { if (moved) { moved = false; ev.stopPropagation(); ev.preventDefault(); return; } if (open) { open = false; set(0); ev.stopPropagation(); ev.preventDefault(); } }, true);
 }
@@ -2477,13 +2483,19 @@ function renderHistory() {
   if (!all.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div>`; return; }
   $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1>` +
     (histWeek ? `<div class="row" style="margin:4px 0 6px"><div class="grow"><b>Week of ${prettyDate(histWeek)}</b> <span class="muted">· ${list.length} session${list.length === 1 ? '' : 's'}</span></div><button class="chip" id="histAll">Show all ✕</button></div>` : '') +
-    list.map(s => `
+    list.map(s => `<div class="hswipe"><button class="swipe-x left" data-hdel="${s.id}" aria-label="Delete session">Delete</button><div class="pinner">
     <div class="card" data-id="${s.id}" style="cursor:pointer">
       <div class="row"><div class="grow"><div class="eyebrow">${prettyDay(s.date)}</div><h3>${esc(s.dayName)}</h3></div>
         <div class="muted small" style="text-align:right">${workingCount(s)} sets${s.effort ? `<br>effort ${s.effort}/10` : ''}</div></div>
       <ul class="hist-sets">${s.entries.map(e => `<li><b>${esc(ex(e.exId).name)}</b> <span class="muted">${esc(setsText(e.exId, e.sets))}</span></li>`).join('')}</ul>
       ${s.notes ? `<div class="muted small" style="margin-top:6px">${esc(s.notes)}</div>` : ''}
-    </div>`).join('') + `<p class="muted small center">Tap a session to change it.</p>`;
+    </div></div></div>`).join('') + `<p class="muted small center">Tap a session to change it. Swipe right to delete it.</p>`;
+  $$('.hswipe > .pinner').forEach(el => swipeReveal(el, 96, 'right'));
+  $$('[data-hdel]').forEach(b => b.onclick = async () => {
+    const x = data.sessions.find(q => q.id === b.dataset.hdel); if (!x) return;
+    if (!(await ask(`Delete ${x.dayName} on ${prettyDay(x.date)} for good? This can't be undone.`, 'Delete session'))) { render(); return; }
+    data.sessions = data.sessions.filter(q => q.id !== x.id); save(); render(); toast('Session deleted');
+  });
   $$('[data-id]').forEach(el => el.onclick = () => { editingId = el.dataset.id; tab = 'gym'; render(); window.scrollTo(0, 0); });
   if ($('#histAll')) $('#histAll').onclick = () => { histWeek = null; render(); };
 }
