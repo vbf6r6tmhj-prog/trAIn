@@ -1096,10 +1096,35 @@ function renderLogging(s) {
 }
 
 // A finished session opened from History: simple list editing
+// A past session opens as a read-only summary; Edit switches to the editor below
+let pastEditing = false, pastFor = null;
+function renderPastSummary(s) {
+  const fmt = n => Math.round(n).toLocaleString('en-GB');
+  const vol = liftVol(s), sets = workingCount(s), mins = s.startedAt && s.endedAt ? Math.round((new Date(s.endedAt) - new Date(s.startedAt)) / 60000) : null;
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:12px"><button class="icon" id="back">‹</button><div class="grow"><div class="eyebrow">${prettyDay(s.date)}</div><h2>${esc(s.dayName)}</h2></div></div>
+    ${aiCardHtml(s.id, 'Session report', s.ai, 'session report')}
+    <div class="card"><div class="statgrid" style="margin-top:0">
+      <div><b>${vol ? fmt(vol) + data.unit : '–'}</b><span class="muted tiny">lifted</span></div>
+      <div><b>${sets}</b><span class="muted tiny">sets</span></div>
+      <div><b>${mins !== null && mins > 0 ? mins : s.effort || '–'}</b><span class="muted tiny">${mins !== null && mins > 0 ? 'minutes' : 'effort'}</span></div></div>
+      ${s.entries.map(e => `<div class="cmprow" style="align-items:flex-start"><span class="grow"><b>${esc(ex(e.exId).name)}</b>
+        <div class="small">${working(e.sets).length ? esc(setsText(e.exId, e.sets)) : '<span class="muted">no sets</span>'}</div>
+        ${e.note ? `<div class="muted small">📝 ${esc(e.note)}</div>` : ''}</span>${working(e.sets).some(st => st.pb) ? '<span class="tag pb">★ best</span>' : ''}</div>`).join('')}
+      ${s.notes ? `<div class="muted small" style="margin-top:10px">${esc(s.notes)}</div>` : ''}</div>
+    <button class="outline big" id="pastEdit">✎&nbsp; Edit session</button>
+    <div class="center" style="margin:12px 0 20px"><button class="link danger" id="del">Delete session</button></div>`;
+  wireAiCard(s.id, () => sessionPrompt(s), r => { s.ai = r; }, REPORT_OPTS);
+  $('#back').onclick = () => { editingId = null; tab = 'history'; render(); };
+  $('#pastEdit').onclick = () => { pastEditing = true; render(); window.scrollTo(0, 0); };
+  $('#del').onclick = async () => { if (await ask(`Delete ${s.dayName} on ${prettyDay(s.date)} for good? This can't be undone.`, 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); editingId = null; tab = 'history'; save(); render(); toast('Session deleted'); } };
+}
 function renderEditPast(s) {
   if (!s) { editingId = null; return render(); }
+  if (pastFor !== s.id) { pastFor = s.id; pastEditing = false; }
+  if (!pastEditing) return renderPastSummary(s);
   $('#app').innerHTML = `
-    <div class="row" style="margin-top:12px"><button class="icon" id="back">‹</button><div class="grow"><div class="eyebrow">Past session</div><h2>${esc(s.dayName)}</h2></div></div>
+    <div class="row" style="margin-top:12px"><button class="icon" id="back">‹</button><div class="grow"><div class="eyebrow">Editing</div><h2>${esc(s.dayName)}</h2></div><button class="primary" id="pastDone">Done</button></div>
     ${aiCardHtml(s.id, 'Session report', s.ai, 'session report')}
     <div class="card"><label class="field" style="margin-top:0">Date</label><input type="date" id="sdate" value="${s.date}">
       ${s.effort ? `<div class="muted small" style="margin-top:10px">Effort ${s.effort}/10</div>` : ''}</div>
@@ -1115,7 +1140,7 @@ function renderEditPast(s) {
     <div class="center" style="margin:8px 0 20px"><button class="link danger" id="del">Delete this session</button></div>`;
   const rerender = () => { save(); render(); };
   wireAiCard(s.id, () => sessionPrompt(s), r => { s.ai = r; }, REPORT_OPTS);
-  $('#back').onclick = () => { editingId = null; tab = 'history'; render(); };
+  $('#back').onclick = $('#pastDone').onclick = () => { pastEditing = false; save(); render(); window.scrollTo(0, 0); };
   $('#sdate').onchange = ev => { if (ev.target.value) { s.date = ev.target.value; save(); } };
   $$('input[data-k]').forEach(i => i.oninput = ev => { s.entries[i.dataset.e].sets[i.dataset.s][i.dataset.k] = num(ev.target.value); save(); });
   $$('[data-dels]').forEach(b => b.onclick = () => { const [a, c] = b.dataset.dels.split(':').map(Number); s.entries[a].sets.splice(c, 1); rerender(); });
@@ -1123,7 +1148,7 @@ function renderEditPast(s) {
   $$('[data-delex]').forEach(b => b.onclick = async () => { if (await ask('Remove this exercise from the session?', 'Remove')) { s.entries.splice(+b.dataset.delex, 1); rerender(); } });
   $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [{ w: '', r: '' }] }); rerender(); });
   $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
-  $('#del').onclick = async () => { if (await ask('Delete this session for good?', 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); editingId = null; tab = 'history'; rerender(); } };
+  $('#del').onclick = async () => { if (await ask(`Delete ${s.dayName} on ${prettyDay(s.date)} for good? This can't be undone.`, 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); editingId = null; tab = 'history'; rerender(); } };
 }
 
 // ---------- AI coach ----------
