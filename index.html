@@ -713,7 +713,7 @@ function renderSetup() {
       data.weekTarget = st.perWeek && st.perWeek !== plan.days.length ? st.perWeek : null;
       const focus = st.focus === 'Balanced' ? '' : ` ${st.focus}.`;
       data.profile = { name: st.name.trim(), goals: (st.goals.length ? st.goals.join(', ') + '.' : (data.profile && data.profile.goals) || 'Build muscle and strength.') + focus, notes: st.notes.trim() };
-      data.needsSetup = false; setup = null; tab = 'gym'; save(); render(); toast("You're all set");
+      data.needsSetup = false; setup = null; tab = 'gym'; save(); render(); toast("You're all set"); if (again || data.sessions.length) askCycle();
     };
   }
 }
@@ -782,7 +782,7 @@ function previewPlan(sp, title, cost) {
     <button class="link" data-x style="margin-top:8px">Cancel</button>`, el => {
     $('[data-x]', el).onclick = closeSheet;
     $('[data-add]', el).onclick = () => { addSharedPlan(sp); save(); closeSheet(); toast('Saved to your plans'); render(); };
-    $('[data-use]', el).onclick = () => { const pl = addSharedPlan(sp); data.activePlanId = pl.id; save(); closeSheet(); tab = 'gym'; toast(`Now using "${pl.name}"`); render(); window.scrollTo(0, 0); };
+    $('[data-use]', el).onclick = () => { const pl = addSharedPlan(sp); data.activePlanId = pl.id; save(); closeSheet(); tab = 'gym'; toast(`Now using "${pl.name}"`); render(); window.scrollTo(0, 0); askCycle(); };
   });
 }
 function offerSharedPlan() {
@@ -795,7 +795,7 @@ function offerSharedPlan() {
     <button class="link" data-x style="margin-top:8px">No thanks</button>`, el => {
     $('[data-x]', el).onclick = closeSheet;
     $('[data-add]', el).onclick = () => { addSharedPlan(sp); save(); closeSheet(); toast('Added to your plans'); render(); };
-    $('[data-use]', el).onclick = () => { const pl = addSharedPlan(sp); data.activePlanId = pl.id; save(); closeSheet(); tab = 'gym'; toast('Plan added and in use'); render(); };
+    $('[data-use]', el).onclick = () => { const pl = addSharedPlan(sp); data.activePlanId = pl.id; save(); closeSheet(); tab = 'gym'; toast('Plan added and in use'); render(); askCycle(); };
   });
 }
 function pastePlanLink(done) {
@@ -1777,6 +1777,18 @@ function mainLifts(hist) {
   const curl = h => /curl/i.test(ex(h.id).name);
   return [ranked.find(h => !curl(h)), ranked.find(curl)].filter(Boolean);
 }
+// After switching to a different plan: keep the body part graphs running, or start a new cycle from today
+function askCycle() {
+  if (!data.sessions.length) return;
+  sheet(`<h2>New plan, new cycle?</h2><p class="muted small">Your body part progress graphs on the Progress tab can carry on as they are, or start fresh from today so they show how this plan goes. Your history isn't touched either way.</p>
+    <button class="primary big" data-c="keep">Keep them going</button>
+    <button class="outline big" data-c="reset" style="margin-top:8px">Start fresh from today</button>`, el => {
+    $$('[data-c]', el).forEach(b => b.onclick = () => {
+      if (b.dataset.c === 'reset') { data.cycleStart = todayStr(); toast('Progress graphs start from today'); }
+      save(); closeSheet(); render();
+    });
+  });
+}
 function areaStats(area, sessions, weeks) {
   const exIds = data.exercises.filter(x => area.muscles.includes(x.muscle) && x.type !== 'cardio').map(x => x.id);
   const hist = exIds.map(id => ({ id, h: exHistory(id, sessions) })).filter(x => x.h.length);
@@ -1802,7 +1814,14 @@ function renderProgress() {
   const lastFull = weeks.slice().reverse().find(w => sessions.some(s => weekOf(s.date) === w));
 
   const reviewWeek = reviewDueWeek() || lastFull;
-  const cards = AREAS.map(a => ({ a, st: areaStats(a, sessions, weeks) })).filter(c => c.st.hist.length);
+  // Body part graphs can start from the current plan, 3 months ago, or the first ever session
+  const since = data.cycleStart || null;
+  const aSess = since ? sessions.filter(s => s.date >= since) : sessions;
+  const aWeeks = []; { const end = new Date(weekStart() + 'T12:00:00'); const first = new Date(weekOf(aSess.length ? aSess[aSess.length - 1].date : todayStr()) + 'T12:00:00');
+    for (let d = new Date(first); d <= end; d.setDate(d.getDate() + 7)) aWeeks.push(dstr(d)); }
+  while (aWeeks.length > 26) aWeeks.shift();
+  const aLast = aWeeks.slice().reverse().find(w => aSess.some(s => weekOf(s.date) === w)) || aWeeks[aWeeks.length - 1];
+  const cards = AREAS.map(a => ({ a, st: areaStats(a, aSess, aWeeks) })).filter(c => c.st.hist.length);
   const blocks = [];
   if (reviewWeek) blocks.push(['review', aiCardHtml('week-' + reviewWeek, `Weekly review · week of ${prettyDate(reviewWeek)}`, (data.reviews || {})[reviewWeek], 'weekly review')]);
   const target = data.weekTarget || activePlan().days.filter(d => !d.optional).length;
@@ -1810,11 +1829,13 @@ function renderProgress() {
   blocks.push(['compare', compareCardHtml(sessions)]);
   blocks.push(['body', weightCardHtml()]);
   cards.forEach(({ a, st }) => blocks.push(['area-' + a.name, areaCardHtml(a, st)]));
+  if (!cards.length && since) blocks.push(['area-new', `<div class="card"><div class="eyebrow">Body part progress</div><p class="muted small" style="margin:8px 0 0">A new cycle started on ${prettyDate(since)}. Your Chest, Back, Shoulders, Arms and Legs graphs will build up again from your next sessions.</p></div>`]);
   const order = data.progOrder || [];
   const rank = k => { const i = order.indexOf(k); return i < 0 ? (k === 'compare' ? 0.5 : 1000 + blocks.findIndex(b => b[0] === k)) : i; };
   blocks.sort((x, y) => rank(x[0]) - rank(y[0]));
   function areaCardHtml(a, st) {
       const ch = st.change, up = ch !== null && ch >= 0.5, down = ch !== null && ch <= -0.5;
+      const weeks = aWeeks, lastFull = aLast;
       const lastSets = st.sets[weeks.indexOf(lastFull)] || 0;
       const mains = mainLifts(st.hist);
       return `<div class="card area" data-area="${a.name}">
@@ -1834,8 +1855,9 @@ function renderProgress() {
     <h1 style="margin-top:16px">Progress</h1>
     <div class="muted">${weeks.length} week${weeks.length === 1 ? '' : 's'} of training · ${sessions.length} sessions</div>
     <div class="muted tiny" style="margin-top:2px">Press and hold a card to move it.</div>
+    ${since ? `<div class="muted tiny" style="margin-top:2px">Body part graphs start from ${prettyDate(since)}, when you started "${esc(activePlan().name)}".</div>` : ''}
     <div id="pcards">${blocks.map(([k, h]) => `<div class="pcard" data-pk="${k}">${h}</div>`).join('')}</div>
-    <p class="muted tiny">Strength % uses an estimated 1-rep max from your best set (weight and reps combined), compared with the first time you logged each exercise, averaged across the exercises you did that week. Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
+    <p class="muted tiny">Strength % uses an estimated 1-rep max from your best set (weight and reps combined), compared with the first time you logged each exercise in this cycle, averaged across the exercises you did that week. Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
 
   wireWeightCard();
   if (reviewWeek) wireAiCard('week-' + reviewWeek, () => weekPrompt(reviewWeek), r => { data.reviews = data.reviews || {}; data.reviews[reviewWeek] = r; }, REPORT_OPTS);
@@ -2263,9 +2285,9 @@ function renderPlan() {
     if (!name) return;
     const copy = JSON.parse(JSON.stringify(src)); copy.id = uid(); copy.name = name.trim(); copy.created = todayStr();
     copy.days.forEach(d => { d.copyOf = d.id; d.id = uid(); });
-    data.plans.push(copy); data.activePlanId = copy.id; rerender(); toast('Copy made and in use'); window.scrollTo(0, 0);
+    data.plans.push(copy); data.activePlanId = copy.id; rerender(); toast('Copy made and in use'); window.scrollTo(0, 0); askCycle();
   };
-  $$('[data-puse]').forEach(b => b.onclick = () => { data.activePlanId = b.dataset.puse; rerender(); toast('Switched plan'); });
+  $$('[data-puse]').forEach(b => b.onclick = () => { data.activePlanId = b.dataset.puse; rerender(); toast('Switched plan'); askCycle(); });
   $('#sharePlan').onclick = () => sharePlan(p);
   $('#newPlan').onclick = () => sheet(`<h2>New plan</h2><p class="muted small">Your current plan stays saved, so you can switch back.</p>
       <button class="pick" data-a="copy">Copy "${esc(p.name)}" and change it</button>
@@ -2280,7 +2302,7 @@ function renderPlan() {
       if (a === 'paste') pastePlanLink(() => offerSharedPlan());
       if (a === 'blank') { const name = prompt('Name for the new plan', 'New plan'); if (!name) return;
         const pl = { id: uid(), name: name.trim(), created: todayStr(), days: [{ id: uid(), name: 'Day 1', blurb: '', weekday: -1, items: [] }] };
-        data.plans.push(pl); data.activePlanId = pl.id; rerender(); }
+        data.plans.push(pl); data.activePlanId = pl.id; rerender(); askCycle(); }
     });
   });
   $$('[data-pmenu]').forEach(b => b.onclick = () => {
