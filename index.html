@@ -793,9 +793,18 @@ function planFromLink(hash) {
   } catch (e) { return null; }
 }
 // Turn a shared plan into one of this phone's plans, adding any exercises it doesn't have yet
+function normExName(n) {
+  return ' ' + String(n).toLowerCase().replace(/\bdb\b/g, 'dumbbell').replace(/\bbb\b/g, 'barbell').replace(/\btriceps\b/g, 'tricep')
+    .replace(/[^a-z0-9]+/g, ' ').replace(/\b(\w+?)s\b/g, '$1').trim() + ' ';
+}
+function findExercise(name) {
+  const e = exByName(data, name, false); if (e) return e;
+  const n = normExName(name);
+  return data.exercises.find(x => normExName(x.name) === n) || null;
+}
 function addSharedPlan(sp) {
   const pl = { id: uid(), name: sp.name, created: todayStr(), days: sp.days.map(d => ({ id: uid(), name: d.name, blurb: '', weekday: -1, optional: d.optional,
-    items: d.items.map(it => { let e = exByName(data, it.name, false); if (!e) { e = { id: uid(), name: it.name, muscle: it.muscle, type: it.muscle === 'Cardio' ? 'cardio' : 'weight' }; data.exercises.push(e); } return { exId: e.id, sets: it.sets, reps: it.reps }; }) })) };
+    items: d.items.map(it => { let e = findExercise(it.name); if (!e) { e = { id: uid(), name: it.name, muscle: it.muscle, type: it.muscle === 'Cardio' ? 'cardio' : 'weight' }; data.exercises.push(e); } return { exId: e.id, sets: it.sets, reps: it.reps }; }) })) };
   data.plans.push(pl); return pl;
 }
 async function sharePlan(pl) {
@@ -806,6 +815,92 @@ async function sharePlan(pl) {
 }
 let sharedPlan = planFromLink(location.hash);
 if (sharedPlan) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+// ---------- Plan builder: change one plan by chatting with the coach, watching it update ----------
+let planBuildId = null, planBuildBusy = false, planSeed = null;
+const PLAN_STARTERS = ['Make it push, pull, legs', 'Cut it to 3 days a week', 'Add more rear delt and back work', 'Swap anything hard on my shoulders'];
+async function startPlanBuilder(p, seed) {
+  let target = p;
+  if (p.id === data.activePlanId) {
+    const copy = await new Promise(res => sheet(`<h2>Work on a copy?</h2><p class="muted small">"${esc(p.name)}" is the plan you're using. Changing a copy keeps it safe until you choose to switch.</p>
+      <button class="primary big" data-c="copy">Work on a copy</button><button class="outline big" data-c="real" style="margin-top:8px">Change the plan in use</button><button class="link" data-c="x" style="margin-top:8px">Cancel</button>`,
+      el => $$('[data-c]', el).forEach(b => b.onclick = () => { closeSheet(); res(b.dataset.c); })));
+    if (copy === 'x') return;
+    if (copy === 'copy') {
+      target = JSON.parse(JSON.stringify(p)); target.id = uid(); target.name = p.name.replace(/\s*\((copy|draft)\)$/, '') + ' (draft)'; target.created = todayStr();
+      target.days.forEach(d => { d.copyOf = d.id; d.id = uid(); }); data.plans.push(target);
+    }
+  }
+  data.planChats = data.planChats || {};
+  if (seed) data.planChats[target.id] = [];
+  planSeed = seed || null; planBuildId = target.id; planViewId = target.id; tab = 'plan'; save(); render(); window.scrollTo(0, 0);
+}
+// Apply the coach's full plan (JSON) to the plan being built. Days keep their id (and history) when the name stays the same.
+function applyPlanPack(pl, pack) {
+  const sp = planFromLink('#plan=' + btoa(unescape(encodeURIComponent(JSON.stringify(pack)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+  if (!sp || !sp.days.length) return false;
+  const key = n => n.trim().toLowerCase(), old = {}, act = {};
+  pl.days.forEach(d => { old[key(d.name)] = d; });
+  if (pl.id !== data.activePlanId) activePlan().days.forEach(d => { act[key(d.name)] = d; });
+  pl.days = sp.days.map(d => {
+    const o = old[key(d.name)], a = !o && act[key(d.name)];
+    return { id: o ? o.id : uid(), name: d.name, blurb: o ? o.blurb : '', weekday: o ? o.weekday : a ? a.weekday : -1, optional: d.optional,
+      ...(o && o.copyOf ? { copyOf: o.copyOf } : a ? { copyOf: a.id } : {}),
+      items: d.items.map(it => { let e = findExercise(it.name); if (!e) { e = { id: uid(), name: it.name, muscle: it.muscle, type: it.muscle === 'Cardio' ? 'cardio' : 'weight' }; data.exercises.push(e); } return { exId: e.id, sets: it.sets, reps: it.reps }; }) };
+  });
+  return true;
+}
+function renderPlanBuilder() {
+  const pl = data.plans.find(x => x.id === planBuildId), msgs = (data.planChats = data.planChats || {})[pl.id] = data.planChats[pl.id] || [];
+  const inUse = pl.id === data.activePlanId, lastChange = msgs.map((m, i) => m.undo ? i : -1).filter(i => i >= 0).pop();
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:12px"><button class="icon" id="back">‹</button><div class="grow"><div class="eyebrow">Changing with the coach</div><h2>${esc(pl.name)}</h2></div></div>
+    <div class="card" style="padding:14px 16px">${pl.days.map(d => `<div class="small" style="margin:6px 0"><b>${esc(d.name)}</b>${d.optional ? ' <span class="muted">(optional)</span>' : ''}<div class="muted">${d.items.map(it => `${esc(ex(it.exId).name)} ${it.sets}×${esc(it.reps)}`).join(' · ') || 'no exercises'}</div></div>`).join('')}
+      <div class="muted tiny" style="margin-top:8px">${inUse ? 'This is the plan you are using. Changes apply straight away.' : 'A saved plan you are not using yet. Your plan in use is untouched.'}</div></div>
+    <div class="chat">
+      ${planSeed ? `<div class="muted tiny center">Your coach chat is carried over, so you can say "make the changes we agreed".</div>` : ''}
+      ${msgs.length ? '' : `<div class="starters">${(planSeed ? ['Make the changes we agreed', ...PLAN_STARTERS.slice(0, 2)] : PLAN_STARTERS).map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
+      ${msgs.map((m, i) => m.role === 'user' ? `<div class="bubble me">${esc(m.text)}</div>`
+        : `<div class="bubble coach${m.error ? ' err' : ''}"><div class="md">${m.error ? esc(m.text) : md(m.text)}</div>${m.undo ? `<div class="lime tiny" style="margin-top:6px">✓ Plan updated above</div>` : ''}${i === lastChange && !planBuildBusy ? `<button class="link" data-undo="${i}" style="margin-top:4px">Undo this change</button>` : ''}${m.cost != null ? `<div class="muted tiny" style="margin-top:4px">about $${m.cost.toFixed(2)}</div>` : ''}</div>`).join('')}
+      ${planBuildBusy ? `<div class="bubble coach"><div class="ai-wait" style="margin:0"><span class="pulse"></span>Working on it… keep the app open</div></div>` : ''}
+    </div>
+    <div class="chatbox"><textarea id="pbIn" rows="2" placeholder="e.g. swap pec deck for cable fly on Upper A" ${planBuildBusy ? 'disabled' : ''}></textarea><button class="primary" id="pbSend" ${planBuildBusy ? 'disabled' : ''}>Send</button></div>
+    ${inUse ? '' : `<button class="primary big" id="pbUse">Use this plan</button>`}
+    <button class="outline big" id="pbDone" style="margin:10px 0 20px">Done</button>`;
+  const close = () => { planBuildId = null; planSeed = null; planViewId = pl.id; render(); window.scrollTo(0, 0); };
+  $('#back').onclick = $('#pbDone').onclick = close;
+  if ($('#pbUse')) $('#pbUse').onclick = () => { data.activePlanId = pl.id; save(); planBuildId = null; planSeed = null; planViewId = null; tab = 'gym'; toast(`Now using "${pl.name}"`); render(); window.scrollTo(0, 0); askCycle(); };
+  $$('[data-undo]').forEach(b => b.onclick = () => { const m = msgs[+b.dataset.undo]; pl.days = JSON.parse(m.undo); delete m.undo; m.text += '\n\n_(Undone)_'; save(); render(); toast('Change undone'); });
+  const send = async text => {
+    text = text.trim(); if (!text || planBuildBusy) return;
+    msgs.push({ role: 'user', text }); planBuildBusy = true; save(); render(); window.scrollTo(0, document.body.scrollHeight);
+    try {
+      const history = [...(planSeed || []), ...msgs.filter(m => !m.error).slice(-16).map(m => ({ role: m.role, content: m.text }))];
+      while (history.length && history[0].role !== 'user') history.shift();
+      for (let i = history.length - 1; i > 0; i--) if (history[i].role === history[i - 1].role) { history[i - 1].content += '\n\n' + history[i].content; history.splice(i, 1); }
+      const sys = `${coachContext()}
+
+You are now in the app's plan builder, changing ONE plan with ${who()}. ${planText(pl, 'The plan being changed')}
+${pl.id !== data.activePlanId ? planText(activePlan(), `For reference only, the plan ${who()} is using now`) : ''}
+When ${who()} asks for a change, reply with one to three short sentences saying what you changed and why, then a line "PLAN", then the COMPLETE updated plan as JSON and nothing after it, in this shape: {"n":"${pl.name}","d":[["Day name",[["Exercise name","Muscle",3,"8-12"]],false]]}. The last value of each day is true if that day is optional.
+Rules for the JSON: include every day and every exercise, not just the changes. Keep day names exactly the same for days that carry on, so history follows them. Use exact exercise names from this library where one fits: ${data.exercises.map(x => x.name).join(', ')}. Each muscle must be one of: ${MUSCLES.join(', ')}.
+If ${who()} only asks a question, or you need to check something before changing the plan, just answer briefly and leave out PLAN.`;
+      const r = await aiAsk(history, { effort: 'low', system: sys });
+      const at = r.text.search(/\n\s*\**PLAN\**\s*:?\s*\n/);
+      let said = at >= 0 ? r.text.slice(0, at).trim() : r.text.trim(), undo = null;
+      if (at >= 0) {
+        const raw = r.text.slice(at), j = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
+        let pack = null; try { pack = JSON.parse(j); } catch (e) {}
+        const before = JSON.stringify(pl.days);
+        if (pack && applyPlanPack(pl, pack)) undo = before; else said += "\n\n_I couldn't apply that change. Try asking again._";
+      }
+      msgs.push({ role: 'assistant', text: said || 'Done.', cost: r.cost, ...(undo ? { undo } : {}) });
+    } catch (e) { msgs.push({ role: 'assistant', text: e.message, error: true }); }
+    planBuildBusy = false; save(); if (tab === 'plan' && planBuildId === pl.id) { render(); window.scrollTo(0, document.body.scrollHeight); }
+  };
+  $$('[data-q]').forEach(b => b.onclick = () => send(b.dataset.q));
+  $('#pbSend').onclick = () => send($('#pbIn').value);
+}
+
 // Turn the plan agreed in Coach chat into a new saved plan (the current one stays in the Plan tab)
 let planBusy = false;
 async function planFromChat(msgs) {
@@ -1181,9 +1276,8 @@ Rules:
 - Use short markdown: "##" headings, "-" bullet points, **bold**, and simple "|" tables only.`;
 }
 
-function planText() {
-  const p = activePlan();
-  return `Current plan "${p.name}":\n` + p.days.map(d => `- ${d.weekday >= 0 ? WEEKDAYS[d.weekday] : 'Any day'}${d.optional ? ' (optional)' : ''}: ${d.name}: ` +
+function planText(p = activePlan(), label = 'Current plan') {
+  return `${label} "${p.name}":\n` + p.days.map(d => `- ${d.weekday >= 0 ? WEEKDAYS[d.weekday] : 'Any day'}${d.optional ? ' (optional)' : ''}: ${d.name}: ` +
     d.items.map(it => `${ex(it.exId).name} ${it.sets}x${it.reps}`).join(', ')).join('\n') +
     `\nWeekly target: ${data.weekTarget || p.days.filter(d => !d.optional).length} sessions.`;
 }
@@ -1621,7 +1715,7 @@ function renderCoach() {
         : `<div class="bubble coach${m.error ? ' err' : ''}"><div class="md">${m.error ? esc(m.text) : md(m.text)}</div>${m.cost != null ? `<div class="muted tiny" style="margin-top:6px">about $${m.cost.toFixed(2)}</div>` : ''}</div>`).join('')}
       ${chatBusy ? `<div class="bubble coach"><div class="ai-wait" style="margin:0"><span class="pulse"></span>Thinking… keep the app open</div><div class="md" id="live-chat"></div></div>` : ''}
     </div>
-    ${!chatBusy && aiKey() && msgs.some(m => m.role === 'assistant' && !m.error) ? `<button class="outline big" id="chatPlan" style="margin:4px 0 2px">📋&nbsp; Make what we agreed my plan</button><div class="muted tiny center" style="margin-bottom:10px">Builds a new plan from this chat for you to check. Uses a little AI credit.</div>
+    ${!chatBusy && aiKey() && msgs.some(m => m.role === 'assistant' && !m.error) ? `<button class="outline big" id="chatPlan" style="margin:4px 0 2px">📋&nbsp; Change my plan with the coach</button><div class="muted tiny center" style="margin-bottom:10px">Opens a copy of your plan with this chat carried over. Your plan in use isn't touched.</div>
       <button class="outline big" id="chatCard" style="margin:4px 0 2px">📈&nbsp; Add this as a Progress card</button><div class="muted tiny center" style="margin-bottom:10px">Makes a chart from what you discussed, for you to check first.</div>` : ''}
     <div class="chatbox"><textarea id="chatIn" rows="2" placeholder="${data.chatAbout ? 'Ask about this report…' : 'Ask your coach…'}" ${chatBusy || !aiKey() ? 'disabled' : ''}></textarea>
       <button class="primary" id="chatSend" ${chatBusy || !aiKey() ? 'disabled' : ''}>Send</button></div>`;
@@ -1654,7 +1748,7 @@ function renderCoach() {
   };
   $$('[data-q]').forEach(b => b.onclick = () => send(b.dataset.q));
   if ($('#chatSend')) $('#chatSend').onclick = () => send($('#chatIn').value);
-  if ($('#chatPlan')) $('#chatPlan').onclick = () => planFromChat(msgs);
+  if ($('#chatPlan')) $('#chatPlan').onclick = () => startPlanBuilder(activePlan(), msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text })));
   if ($('#chatCard')) $('#chatCard').onclick = () => cardFromAi(msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text })), true);
   if ($('#chatNew')) $('#chatNew').onclick = () => { if (chatBusy) return; archiveChat(); save(); render(); toast('Saved to Past chats'); };
 }
@@ -2556,6 +2650,8 @@ function renderHistory() {
 // Which saved plan the Plan tab is showing (null = the one in use). Looking at a plan doesn't switch to it.
 let planViewId = null;
 function renderPlan() {
+  if (planBuildId && data.plans.some(x => x.id === planBuildId)) return renderPlanBuilder();
+  planBuildId = null;
   if (planViewId && !data.plans.some(x => x.id === planViewId)) planViewId = null;
   const p = data.plans.find(x => x.id === planViewId) || activePlan(), inUse = p.id === data.activePlanId;
   let html = `<h1 style="margin-top:16px">Plan</h1>
@@ -2564,6 +2660,7 @@ function renderPlan() {
       <button class="icon" data-pmenu="${p.id}" aria-label="Plan options">⋯</button></div>
     <div class="muted tiny" style="margin-top:6px">${p.days.length} session${p.days.length === 1 ? '' : 's'}${p.created ? ' · made ' + prettyDate(p.created) : ''}</div>
     ${inUse ? `<div class="lime small" style="margin-top:10px">✓ This is the plan you're using</div>` : `<button class="primary big" data-puse="${p.id}" style="margin-top:12px">Use this plan</button><div class="muted tiny center" style="margin-top:4px">You're looking at it, not using it. "${esc(activePlan().name)}" is still in use.</div>`}
+    ${aiKey() ? `<button class="outline big" id="planCoach" style="margin-top:12px">💬&nbsp; Change this plan with the coach</button>` : ''}
     <div class="row" style="margin-top:12px"><button class="outline grow" id="sharePlan">Share</button><button class="outline grow" id="newPlan">+ New plan</button></div>
     <p class="muted tiny" style="margin-top:8px">Each plan stays exactly as you left it when you switch away and back. Your history is never changed by switching. To try changes without touching a plan, use ⋯ › Make a copy and change the copy.</p></div>
     <div class="eyebrow" style="margin:18px 0 4px">Editing ${inUse ? 'the plan in use' : `"${esc(p.name)}"`} · changes save straight away</div>
@@ -2605,6 +2702,7 @@ function renderPlan() {
   $$('[data-puse]').forEach(b => b.onclick = () => { data.activePlanId = b.dataset.puse; planViewId = null; rerender(); toast('Switched plan'); askCycle(); });
   $('#planPick').onchange = ev => { planViewId = ev.target.value === data.activePlanId ? null : ev.target.value; render(); };
   $('#sharePlan').onclick = () => sharePlan(p);
+  if ($('#planCoach')) $('#planCoach').onclick = () => startPlanBuilder(p);
   $('#newPlan').onclick = () => sheet(`<h2>New plan</h2><p class="muted small">Your current plan stays saved, so you can switch back.</p>
       <button class="pick" data-a="copy">Copy "${esc(p.name)}" and change it</button>
       <button class="pick" data-a="tpl">Start from a ready-made split</button>
