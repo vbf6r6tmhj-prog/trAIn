@@ -144,6 +144,8 @@
   .pcard > .pinner { position: relative; z-index: 1; transition: transform .2s; touch-action: pan-y; }
   .pcard > .pinner.dragging { transition: none; }
   .pcard > .swipe-x { top: 14px; bottom: 14px; border-radius: 0 16px 16px 0; width: 96px; font-size: 15px; }
+  .cardtick { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; cursor: pointer; }
+  .cardtick input { width: 22px; height: 22px; accent-color: var(--lime); flex: none; margin: 0; }
   .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 13px; color: var(--muted); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
   .cmprow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
@@ -1889,7 +1891,7 @@ function renderProgress() {
   const order = data.progOrder || [];
   const rank = k => { const i = order.indexOf(k); return i < 0 ? (k === 'compare' ? 0.5 : 1000 + blocks.findIndex(b => b[0] === k)) : i; };
   blocks.sort((x, y) => rank(x[0]) - rank(y[0]));
-  progBlockNames = blocks.map(b => b[0]);
+  progBlockNames = blocks.filter(b => b[1]).map(b => b[0]);
   const hidden = new Set(data.progHidden || []);
   const shown = blocks.filter(b => !hidden.has(b[0]) && b[1]);
   function areaCardHtml(a, st) {
@@ -1958,21 +1960,30 @@ function cardLabel(k) {
   const c = (data.customCards || []).find(x => 'custom-' + x.id === k); return c ? c.title : k;
 }
 function openManageCards() {
-  const hidden = (data.progHidden || []).filter(k => progBlockNames.includes(k));
+  const hidden = new Set(data.progHidden || []);
   const customs = data.customCards || [];
-  sheet(`<h2>Progress cards</h2>
-    <div class="eyebrow" style="margin-top:6px">Removed cards</div>
-    ${hidden.length ? hidden.map(k => `<div class="cmprow"><span class="grow">${esc(cardLabel(k))}</span><button class="link" data-restore="${esc(k)}">Add back</button></div>`).join('') : '<p class="muted small">None. Swipe a card left on Progress to remove it.</p>'}
-    ${customs.length ? `<div class="eyebrow" style="margin-top:14px">Your own cards</div>${customs.map(c => `<div class="cmprow"><span class="grow">${esc(c.title)}<div class="muted tiny">${esc(specText(c))}</div></span><button class="link danger" data-delcard="${c.id}">Delete</button></div>`).join('')}` : ''}
+  const builtins = progBlockNames.filter(k => !k.startsWith('custom-'));
+  const row = k => { const c = k.startsWith('custom-') && customs.find(x => 'custom-' + x.id === k);
+    return `<label class="cardtick"><input type="checkbox" data-show="${esc(k)}" ${hidden.has(k) ? '' : 'checked'}><span class="grow">${esc(cardLabel(k))}${c ? `<div class="muted tiny">${esc(specText(c))}</div>` : ''}</span>${c ? `<button class="link danger" data-delcard="${c.id}" style="margin-left:8px">Delete</button>` : ''}</label>`; };
+  sheet(`<h2>Progress cards</h2><p class="muted small">Tick the cards you want on Progress.</p>
+    <div class="eyebrow" style="margin-top:6px">Standard cards</div>
+    ${builtins.map(row).join('')}
+    ${customs.length ? `<div class="eyebrow" style="margin-top:14px">Your own cards</div>${customs.map(c => row('custom-' + c.id)).join('')}` : ''}
+    <button class="outline big" id="cardsDefault" style="margin-top:12px">Restore default set</button>
+    <div class="muted tiny center" style="margin-top:4px">Shows all the standard cards in their original order and unticks your own cards (they stay in the list).</div>
     <div class="eyebrow" style="margin-top:14px">Make a new card</div>
     ${aiKey() ? `<textarea id="cardAsk" rows="2" placeholder="Describe it, e.g. heaviest bench and dips each session, or my weekly back sets"></textarea>
       <button class="primary big" id="cardGo" style="margin-top:8px">Make this card</button><div class="muted tiny center" style="margin-top:4px">Uses a little AI credit. You see it before it's added.</div>
       <div class="muted tiny" style="margin-top:8px">You can also chat with the coach about it, then tap "Add this as a Progress card" under the chat.</div>`
       : '<p class="muted small">Add your AI key in Settings to make your own cards.</p>'}
-    <button class="link" data-x style="margin-top:10px">Close</button>`, el => {
+    <button class="link" data-x style="margin-top:10px">Done</button>`, el => {
+    $$('[data-show]', el).forEach(cb => cb.onchange = () => {
+      const k = cb.dataset.show, h = new Set(data.progHidden || []);
+      cb.checked ? h.delete(k) : h.add(k); data.progHidden = [...h]; save(); render();
+    });
+    $('#cardsDefault', el).onclick = () => { data.progHidden = customs.map(c => 'custom-' + c.id); data.progOrder = null; save(); closeSheet(); render(); window.scrollTo(0, 0); toast('Default cards restored'); };
     $('[data-x]', el).onclick = closeSheet;
-    $$('[data-restore]', el).forEach(b => b.onclick = () => { data.progHidden = (data.progHidden || []).filter(k => k !== b.dataset.restore); save(); closeSheet(); render(); toast('Card added back'); });
-    $$('[data-delcard]', el).forEach(b => b.onclick = async () => {
+    $$('[data-delcard]', el).forEach(b => b.onclick = async ev => { ev.preventDefault();
       const c = customs.find(x => x.id === b.dataset.delcard); closeSheet();
       if (!(await ask(`Delete the card "${c.title}"? Your training data isn't touched.`, 'Delete card'))) return openManageCards();
       data.customCards = customs.filter(x => x !== c); data.progHidden = (data.progHidden || []).filter(k => k !== 'custom-' + c.id); save(); render(); toast('Card deleted');
