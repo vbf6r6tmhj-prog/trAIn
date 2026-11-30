@@ -83,10 +83,11 @@
   .logged .n { color: var(--muted); font-size: 14px; }
   .logged { color: var(--lime); }
   .logged .n { color: #9fb36c; }
-  .timerbar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 -16px; padding: max(8px, env(safe-area-inset-top)) 16px 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
-  .timerbar > div { border-radius: 12px; padding: 6px 12px; background: var(--field); }
-  .timerbar .tlabel { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-  .timerbar .tval { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .timerbar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; margin: 0 -16px; padding: max(8px, env(safe-area-inset-top)) 16px 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .timerbar > div { border-radius: 14px; padding: 8px 14px; background: var(--field); }
+  .timerbar .tlabel { font-size: 15px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--lime); }
+  .timerbar .tval.long { font-size: 34px; line-height: 61px; }
+  .timerbar .tval { white-space: nowrap; font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
   .timerbar .rest.idle .tval { color: var(--muted); }
   .timerbar .rest.blue { background: #16324a; } .timerbar .rest.blue .tval { color: #7cc4ff; }
   .timerbar .rest.green { background: #1f3a1c; } .timerbar .rest.green .tval { color: #8fe07a; }
@@ -814,9 +815,9 @@ function restClass(s) {
 }
 setInterval(() => {
   const s = data.current, t = document.getElementById('tTotal'); if (!s || !t) return;
-  t.textContent = clock(Date.now() - (s.startedAt || Date.now()));
+  t.textContent = clock(Date.now() - (s.startedAt || Date.now())); t.classList.toggle('long', t.textContent.length > 5);
   const r = document.getElementById('tRest'), box = document.getElementById('tRestBox');
-  r.textContent = s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'; box.className = restClass(s);
+  r.textContent = s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'; r.classList.toggle('long', r.textContent.length > 5); box.className = restClass(s);
 }, 1000);
 function renderLogging(s) {
   if (s.focus == null || s.focus >= s.entries.length) s.focus = -1;
@@ -871,7 +872,7 @@ function renderLogging(s) {
   };
   if (!s.startedAt) s.startedAt = Date.now();
   $('#app').innerHTML = `
-    <div class="timerbar"><div><div class="tlabel">Session</div><div class="tval" id="tTotal">${clock(Date.now() - s.startedAt)}</div></div>
+    <div class="timerbar"><div><div class="tlabel">Session</div><div class="tval${clock(Date.now() - s.startedAt).length > 5 ? ' long' : ''}" id="tTotal">${clock(Date.now() - s.startedAt)}</div></div>
       <div id="tRestBox" class="${restClass(s)}"><div class="tlabel">Rest</div><div class="tval" id="tRest">${s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'}</div></div></div>
     <div class="row" style="margin-top:12px"><button class="icon" id="back" aria-label="Back">‹</button>
       <div class="grow"><div class="eyebrow">${prettyDay(s.date)} · ${done} of ${s.entries.length} done</div><h2>${esc(s.dayName)}</h2></div></div>
@@ -886,7 +887,7 @@ function renderLogging(s) {
     <div class="center" style="margin:8px 0 20px"><button class="link danger" id="discard">Delete this session</button></div>`;
 
   const rerender = () => { save(); render(); };
-  const openAt = i => { if (i >= 0 && i !== s.restEx) s.restFrom = null; s.focus = i; draft = null; rerender(); const el = $('#openex'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  const openAt = i => { s.focus = i; draft = null; rerender(); const el = $('#openex'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   $('#back').onclick = () => { s.open = false; draft = null; rerender(); };
   $$('[data-tap]').forEach(h => h.onclick = () => openAt(+h.dataset.tap === s.focus ? -1 : +h.dataset.tap));
   $$('.excard:not(.open):not(.fin) .expeek').forEach(pk => pk.onclick = () => openAt(+pk.parentNode.dataset.pk));
@@ -911,7 +912,7 @@ function renderLogging(s) {
   if (!e) return;
   $('#quickSwap').onclick = () => openQuickSwap(s, fi);
   $('#finEx').onclick = () => {
-    e.done = true; draft = null; s.restFrom = null;
+    e.done = true; draft = null;
     const next = s.entries.findIndex(en => !en.done);
     s.focus = -1; rerender(); toast(next < 0 ? 'All exercises done 💪' : `${x.name} done ✓`);
     if (next < 0) { const f = $('#finish'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
