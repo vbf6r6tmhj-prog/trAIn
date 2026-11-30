@@ -71,6 +71,11 @@
   .exlist li::before { content: ''; position: absolute; left: 0; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
   .lastbox { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
   .resume { display: flex; align-items: center; gap: 12px; background: var(--lime-soft); border: 1px solid #4b5a37; border-radius: 14px; padding: 16px; margin: 14px 0; cursor: pointer; }
+  .dangerbtn { background: var(--danger) !important; color: #2a0f0a !important; }
+  .swipe { position: relative; margin: 14px 0; border-radius: 14px; overflow: hidden; }
+  .swipe .resume { margin: 0; position: relative; z-index: 1; transition: transform .2s; touch-action: pan-y; background: #253020; }
+  .swipe .resume.dragging { transition: none; }
+  .swipe-x { position: absolute; right: 0; top: 0; bottom: 0; width: 84px; border: 0; border-radius: 0 14px 14px 0; background: var(--danger); color: #2a0f0a; font-size: 28px; font-weight: 700; }
   .resume .pulse { width: 12px; height: 12px; border-radius: 50%; background: var(--lime); flex: none; }
   /* Logging */
   .strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
@@ -777,8 +782,8 @@ function renderGym() {
     ${backupDue() ? `<div class="resume" id="backupNag"><span style="font-size:18px">☁︎</span><div class="grow"><b>Back up to iCloud</b><div class="muted small">${backupAgeText()} It takes two taps.</div></div><span style="color:var(--lime)">Back up ›</span></div>` : ''}
     ${data.profile && !data.profile.name ? `<div class="resume" id="aboutNag"><span style="font-size:18px">✦</span><div class="grow"><b>Tell the coach about you</b><div class="muted small">Your name, goals and any injuries, so the AI can tailor its advice.</div></div><span style="color:var(--lime)">Add ›</span></div>` : ''}
     ${gymStatsHtml()}
-    ${data.current ? `<div class="resume" id="resume"><span class="pulse"></span><div class="grow"><b>Continue ${esc(data.current.dayName)}</b>
-      <div class="muted small">${prettyDate(data.current.date)} · ${workingCount(data.current)} sets logged</div></div><span style="color:var(--lime)">Resume ›</span></div>` : ''}
+    ${data.current ? `<div class="swipe"><button class="swipe-x" id="resumeDel" aria-label="Delete session">✕</button><div class="resume" id="resume"><span class="pulse"></span><div class="grow"><b>Continue ${esc(data.current.dayName)}</b>
+      <div class="muted small">${prettyDate(data.current.date)} · ${workingCount(data.current)} sets logged</div></div><span style="color:var(--lime)">Resume ›</span></div></div>` : ''}
     <div class="row" style="margin-top:22px"><h2 class="grow">Your sessions</h2><span class="muted small">${plan.days.length} days</span></div>
     <div class="muted tiny">Tap a session to start it. Finished ones move to the bottom. Press and hold one to move it.</div>
     <div id="gcards">${days.map((d, i) => {
@@ -794,9 +799,26 @@ function renderGym() {
   makeSortable($('#gcards'), keys => { plan.days = keys.map(id => plan.days.find(d => d.id === id)).filter(Boolean); save(); render(); });
   if ($('#backupNag')) $('#backupNag').onclick = backupNow;
   if ($('#aboutNag')) $('#aboutNag').onclick = () => { tab = 'settings'; render(); setTimeout(() => { const el = $('#prName'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); };
-  if ($('#resume')) $('#resume').onclick = () => { data.current.open = true; save(); render(); window.scrollTo(0, 0); };
-  $$('[data-start]').forEach(b => b.onclick = () => {
-    if (data.current && workingCount(data.current) && !confirm(`You have an unfinished ${data.current.dayName}. Throw it away and start a new session?`)) return;
+  if ($('#resume')) {
+    // swipe left to show ✕ (delete), tap to resume
+    const r = $('#resume'), W = 84; let x0 = null, y0 = 0, dx = 0, open = false, moved = false;
+    const set = v => { r.style.transform = v ? `translateX(${v}px)` : ''; };
+    r.addEventListener('pointerdown', ev => { x0 = ev.clientX; y0 = ev.clientY; dx = 0; moved = false; r.classList.add('dragging'); });
+    r.addEventListener('pointermove', ev => {
+      if (x0 === null) return; const d = ev.clientX - x0;
+      if (!moved && Math.abs(d) < 8) return; if (!moved && Math.abs(ev.clientY - y0) > Math.abs(d)) { x0 = null; r.classList.remove('dragging'); return; }
+      moved = true; dx = Math.max(-W - 20, Math.min(0, d + (open ? -W : 0))); set(dx);
+    });
+    const end = () => { if (x0 === null) return; x0 = null; r.classList.remove('dragging'); if (moved) { open = dx < -W / 2; set(open ? -W : 0); } };
+    r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end);
+    r.onclick = () => { if (moved) { moved = false; return; } if (open) { open = false; set(0); return; } data.current.open = true; save(); render(); window.scrollTo(0, 0); };
+    $('#resumeDel').onclick = async () => {
+      if (!(await ask(`Delete your unfinished ${data.current.dayName}? Nothing from it will be saved.`, 'Delete session'))) { open = false; set(0); return; }
+      data.current = null; draft = null; save(); render(); toast('Session deleted');
+    };
+  }
+  $$('[data-start]').forEach(b => b.onclick = async () => {
+    if (data.current && workingCount(data.current) && !(await ask(`You have an unfinished ${data.current.dayName}. Throw it away and start a new session?`, 'Start new session'))) return;
     const d = plan.days.find(x => x.id === b.dataset.start) || null;
     startSession(d); data.current.open = true; save(); render();
   });
@@ -908,7 +930,7 @@ function renderLogging(s) {
   $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [] }); openAt(s.entries.length - 1); });
   $('#finish').onclick = () => openFinish(s);
   $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
-  $('#discard').onclick = () => { if (confirm('Delete this whole session? Nothing from it will be saved.')) { data.current = null; draft = null; rerender(); } };
+  $('#discard').onclick = async () => { if (await ask('Delete this whole session? Nothing from it will be saved.', 'Delete session')) { data.current = null; draft = null; rerender(); } };
   if (!e) return;
   $('#quickSwap').onclick = () => openQuickSwap(s, fi);
   $('#finEx').onclick = () => {
@@ -918,7 +940,7 @@ function renderLogging(s) {
     if (next < 0) { const f = $('#finish'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   };
   $('#exNote').oninput = ev => { if (ev.target.value.trim()) e.note = ev.target.value; else delete e.note; save(); };
-  $('#rmEx').onclick = () => { if (e.sets.length && !confirm(`${x.name} has logged sets. Remove it anyway?`)) return; s.entries.splice(fi, 1); s.focus = -1; draft = null; rerender(); toast('Exercise removed'); };
+  $('#rmEx').onclick = async () => { if (e.sets.length && !(await ask(`${x.name} has logged sets. Remove it anyway?`, 'Remove'))) return; s.entries.splice(fi, 1); s.focus = -1; draft = null; rerender(); toast('Exercise removed'); };
   const swap = !e.swappedFrom && lastSwapFor(e.exId, s.id);
   if ($('#reswap')) $('#reswap').onclick = () => { s.entries[fi] = { exId: swap.exId, target: e.target, swappedFrom: e.exId, sets: [] }; draft = null; rerender(); };
   $('#dw').oninput = ev => draft.w = num(ev.target.value);
@@ -928,8 +950,8 @@ function renderLogging(s) {
     draft[k] = Math.max(0, Math.round((cur + +d) * 100) / 100); $(k === 'w' ? '#dw' : '#dr').value = draft[k];
   });
   if ($('#rir')) $('#rir').onchange = ev => draft.rir = ev.target.value;
-  $('#log').onclick = () => {
-    if (draft.r === '' || (!cardio && draft.w === '' && !confirm('No weight entered. Log it as bodyweight (0)?'))) { if (draft.r === '') toast(cardio ? 'Enter the minutes first' : 'Enter the reps first'); return; }
+  $('#log').onclick = async () => {
+    if (draft.r === '' || (!cardio && draft.w === '' && !(await ask('No weight entered. Log it as bodyweight (0)?', 'Log it', false)))) { if (draft.r === '') toast(cardio ? 'Enter the minutes first' : 'Enter the reps first'); return; }
     const st = { w: num(draft.w) === '' ? 0 : num(draft.w), r: num(draft.r), warm: !!draft.warm, rir: draft.rir ?? '' };
     if (draft.editIndex === null && !cardio && st.w !== suggestion(s, e).w) e.keepW = st.w;   // changed the weight: keep it for the next sets
     if (draft.editIndex !== null) { e.sets[draft.editIndex] = st; draft = null; toast('Set updated'); }
@@ -973,10 +995,10 @@ function renderEditPast(s) {
   $$('input[data-k]').forEach(i => i.oninput = ev => { s.entries[i.dataset.e].sets[i.dataset.s][i.dataset.k] = num(ev.target.value); save(); });
   $$('[data-dels]').forEach(b => b.onclick = () => { const [a, c] = b.dataset.dels.split(':').map(Number); s.entries[a].sets.splice(c, 1); rerender(); });
   $$('[data-adds]').forEach(b => b.onclick = () => { const e = s.entries[b.dataset.adds]; const p = e.sets[e.sets.length - 1] || { w: '', r: '' }; e.sets.push({ w: p.w, r: p.r }); rerender(); });
-  $$('[data-delex]').forEach(b => b.onclick = () => { if (confirm('Remove this exercise from the session?')) { s.entries.splice(+b.dataset.delex, 1); rerender(); } });
+  $$('[data-delex]').forEach(b => b.onclick = async () => { if (await ask('Remove this exercise from the session?', 'Remove')) { s.entries.splice(+b.dataset.delex, 1); rerender(); } });
   $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [{ w: '', r: '' }] }); rerender(); });
   $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
-  $('#del').onclick = () => { if (confirm('Delete this session for good?')) { data.sessions = data.sessions.filter(x => x.id !== s.id); editingId = null; tab = 'history'; rerender(); } };
+  $('#del').onclick = async () => { if (await ask('Delete this session for good?', 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); editingId = null; tab = 'history'; rerender(); } };
 }
 
 // ---------- AI coach ----------
@@ -1402,6 +1424,19 @@ function sheet(html, wire) {
   wire && wire($('.sheet'));
 }
 function closeSheet() { $('#sheet').innerHTML = ''; }
+// In-app confirm (instead of the browser's white box). Resolves true or false.
+function ask(msg, yes = 'Yes', danger = true) {
+  return new Promise(res => {
+    const done = v => { closeSheet(); res(v); };
+    sheet(`<p style="font-size:17px;margin:4px 0 16px">${esc(msg)}</p>
+      <button class="${danger ? 'primary big dangerbtn' : 'primary big'}" data-yes>${esc(yes)}</button>
+      <button class="outline big" data-no style="margin-top:8px">Cancel</button>`, el => {
+      $('[data-yes]', el).onclick = () => done(true);
+      $('[data-no]', el).onclick = () => done(false);
+    });
+    $('.sheet-bg').onclick = ev => { if (ev.target.classList.contains('sheet-bg')) done(false); };
+  });
+}
 
 // The note from the last time you did this exercise (falls back to the older one-note-per-exercise store)
 function lastNote(exId, skipId) {
@@ -1431,14 +1466,14 @@ function openExerciseMenu(s, ei) {
     <button class="pick" data-a="down">Move later</button>
     <button class="pick danger" data-a="remove">Remove from this session</button>
     <button class="pick" data-a="cancel">Cancel</button>`, el => {
-    $$('[data-a]', el).forEach(b => b.onclick = () => {
+    $$('[data-a]', el).forEach(b => b.onclick = async () => {
       const a = b.dataset.a; closeSheet();
       if (a === 'swap') openPicker(`Swap ${x.name} for…`, id => {
         s.entries[ei] = { exId: id, target: e.target, swappedFrom: e.swappedFrom || e.exId, sets: [] }; draft = null; save(); render();
       }, x.muscle);
       if (a === 'up' && ei > 0) { s.entries.splice(ei - 1, 0, s.entries.splice(ei, 1)[0]); s.focus = ei - 1; draft = null; save(); render(); }
       if (a === 'down' && ei < s.entries.length - 1) { s.entries.splice(ei + 1, 0, s.entries.splice(ei, 1)[0]); s.focus = ei + 1; draft = null; save(); render(); }
-      if (a === 'remove' && (!e.sets.length || confirm('This exercise has logged sets. Remove it anyway?'))) { s.entries.splice(ei, 1); s.focus = -1; draft = null; save(); render(); }
+      if (a === 'remove' && (!e.sets.length || (await ask('This exercise has logged sets. Remove it anyway?', 'Remove')))) { s.entries.splice(ei, 1); s.focus = -1; draft = null; save(); render(); }
     });
   });
 }
@@ -1495,8 +1530,8 @@ function openFinish(s) {
     <div class="row" style="margin-top:18px"><button class="grow outline" data-x>Not yet</button><button class="primary grow" data-ok>Yes, finish</button></div>`, el => {
     $$('[data-eff]', el).forEach(b => b.onclick = () => { s.effort = +b.dataset.eff; $$('[data-eff]', el).forEach(x => x.classList.toggle('on', x === b)); save(); });
     $('[data-x]', el).onclick = closeSheet;
-    $('[data-ok]', el).onclick = () => {
-      if (!n && !confirm('No sets are logged. Save it anyway?')) return;
+    $('[data-ok]', el).onclick = async () => {
+      if (!n && !(await ask('No sets are logged. Save it anyway?', 'Save it', false))) return openFinish(s);
       s.entries = s.entries.filter(e => e.sets.length);
       delete s.open; delete s.focus; delete s.restFrom; delete s.restEx; s.endedAt = Date.now(); s.finished = true; s.autoReport = true;
       data.sessions.push(s); data.current = null; draft = null; save(); closeSheet();
@@ -2054,11 +2089,11 @@ function renderPlan() {
       <button class="pick" data-a="copy">Make a copy</button>
       ${pl.id !== data.activePlanId ? `<button class="pick danger" data-a="del">Delete this plan</button>` : ''}
       <button class="pick" data-a="cancel">Cancel</button>`, el => {
-      $$('[data-a]', el).forEach(x => x.onclick = () => {
+      $$('[data-a]', el).forEach(x => x.onclick = async () => {
         const a = x.dataset.a; closeSheet();
         if (a === 'share') sharePlan(pl);
         if (a === 'copy') copyPlan(pl);
-        if (a === 'del' && confirm(`Delete "${pl.name}"? Sessions you did with it stay in History.`)) { data.plans = data.plans.filter(x => x !== pl); rerender(); }
+        if (a === 'del' && await ask(`Delete "${pl.name}"? Sessions you did with it stay in History.`, 'Delete plan')) { data.plans = data.plans.filter(x => x !== pl); rerender(); }
       });
     });
   });
@@ -2089,11 +2124,11 @@ function renderPlan() {
     sheet(`<h2>${esc(p.days[di].name)}</h2>
       <button class="pick" data-a="up">Move up</button><button class="pick" data-a="down">Move down</button>
       <button class="pick danger" data-a="remove">Delete this day</button><button class="pick" data-a="cancel">Cancel</button>`, el => {
-      $$('[data-a]', el).forEach(x => x.onclick = () => {
+      $$('[data-a]', el).forEach(x => x.onclick = async () => {
         const a = x.dataset.a; closeSheet();
         if (a === 'up' && di > 0) { p.days.splice(di - 1, 0, p.days.splice(di, 1)[0]); rerender(); }
         if (a === 'down' && di < p.days.length - 1) { p.days.splice(di + 1, 0, p.days.splice(di, 1)[0]); rerender(); }
-        if (a === 'remove' && confirm(`Delete ${p.days[di].name} from the plan? Past sessions stay in History.`)) { p.days.splice(di, 1); rerender(); }
+        if (a === 'remove' && await ask(`Delete ${p.days[di].name} from the plan? Past sessions stay in History.`, 'Delete day')) { p.days.splice(di, 1); rerender(); }
       });
     });
   });
@@ -2171,7 +2206,7 @@ function renderSettings() {
   const setAuto = (k, v) => { data.aiAuto = data.aiAuto || {}; data.aiAuto[k] = v; save(); toast(v ? 'Turned on' : 'Turned off'); };
   $('#autoSess').onchange = e => setAuto('session', e.target.checked);
   $('#autoWeek').onchange = e => setAuto('week', e.target.checked);
-  if ($('#aiDel')) $('#aiDel').onclick = () => { if (confirm('Remove the AI key from this phone?')) { try { localStorage.removeItem(AI_KEY); } catch (e) {} render(); } };
+  if ($('#aiDel')) $('#aiDel').onclick = async () => { if (await ask('Remove the AI key from this phone?', 'Remove key')) { try { localStorage.removeItem(AI_KEY); } catch (e) {} render(); } };
   $('#unit').onchange = e => { data.unit = e.target.value; save(); toast('Saved'); };
   $('#exp').onclick = backupNow;
   $('#prSave').onclick = () => { data.profile = { name: $('#prName').value.trim(), goals: $('#prGoals').value.trim(), notes: $('#prNotes').value.trim() }; save(); toast('Saved'); };
@@ -2191,10 +2226,10 @@ function renderSettings() {
     try {
       const d = JSON.parse(await f.text());
       if (d && d.version === 2 && Array.isArray(d.sessions)) {
-        if (!confirm(`Replace what's on this phone with ${d.sessions.length} session(s) from the backup?`)) return;
+        if (!(await ask(`Replace what's on this phone with ${d.sessions.length} session(s) from the backup?`, 'Replace'))) return;
         data = rirToRanges(d);
       } else if (d && Array.isArray(d.workouts)) {
-        if (!confirm(`Add ${d.workouts.length} workout(s) from this older backup?`)) return;
+        if (!(await ask(`Add ${d.workouts.length} workout(s) from this older backup?`, 'Add', false))) return;
         d.workouts.forEach(w => data.sessions.push(fromOld(data, w)));
       } else throw 0;
       save(); toast('Backup restored'); render();
