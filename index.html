@@ -848,16 +848,16 @@ function renderLogging(s) {
   if (e && (!draft || draft.fi !== fi)) { const sg = suggestion(s, e); draft = { fi, w: sg.w, r: sg.r, warm: false, rir: '', editIndex: null }; }
   const wStep = cardio ? 1 : (data.unit === 'kg' ? 2.5 : 5);
   const done = s.entries.filter(en => en.done).length, allDone = s.entries.length > 0 && done === s.entries.length;
-  const sessLast = s.dayId ? finishedSessions().find(x => x.id !== s.id && relatedDayIds(s.dayId).has(x.dayId)) : null, sessAim = nextTimeLine(sessLast);
+  const adds = coachAdds(s);
   const row = (en, i) => {
-    const xx = ex(en.exId), last = lastFor(en.exId, s.id), aim = aiTargetFor(en.exId, s.id), n = working(en.sets).length, open = i === fi;
+    const xx = ex(en.exId), last = lastFor(en.exId, s.id), aim = aimFor(en, s), n = working(en.sets).length, open = i === fi;
     const head = `<div class="exhead" data-tap="${i}">
         <span class="exnum ${en.done ? 'done' : n ? 'part' : ''}">${en.done ? '✓' : i + 1}</span>
         <div class="grow"><div class="exname">${esc(xx.name)}</div>
           <div class="muted small">${n ? `${n} set${n === 1 ? '' : 's'} logged` : en.target ? 'Plan ' + esc(en.target) : esc(xx.muscle)}${en.swappedFrom ? ` · instead of ${esc(ex(en.swappedFrom).name)}` : ''}</div></div>
         <span class="muted chev">${open ? '⌃' : '⌄'}</span></div>`;
     const peek = `<div class="expeek">${last ? `<div><span class="muted">Last${last.same === false && s.dayId ? ` (${esc(last.from)})` : ''} ·</span> ${esc(setsText(en.exId, last.sets))}</div>` : `<div class="muted">First time</div>`}
-        ${aim ? `<div><span class="lime">✦ Aim ·</span> ${esc(aim.text)}</div>` : ''}
+        ${aim ? `<div><span class="lime">${aim.coach ? '✦ ' : ''}Aim ·</span> ${esc(aim.text)}</div>` : ''}
         ${en.note ? `<div class="muted">📝 ${esc(en.note)}</div>` : ''}</div>`;
     if (en.done && !open) return `<div class="excard fin" data-pk="${i}"><div class="exhead" data-fin="${i}">
         <span class="exnum done">✓</span>
@@ -871,7 +871,7 @@ function renderLogging(s) {
     return `<div class="excard open" data-pk="${i}" id="openex">${head}
       <div class="row" style="margin-top:4px"><div class="muted small grow">${esc(xx.muscle)}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div><button class="link" id="quickSwap">⇄ Swap</button><button class="link danger" id="rmEx" style="margin-left:16px">Remove</button></div>
       <div class="lasttime">${last ? `<span class="muted">Last ${prettyDate(last.date)}${last.same === false && s.dayId ? ` (${esc(last.from)})` : ''}</span> <b>${esc(setsText(en.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
-      ${aim ? `<div class="lasttime aim"><span class="lime">✦ Aim</span> <b>${esc(aim.text)}</b></div>` : ''}
+      ${aim ? `<div class="lasttime aim"><span class="lime">${aim.coach ? '✦ ' : ''}Aim</span> <b>${esc(aim.text)}</b>${aim.coach ? '' : ' <span class="muted tiny">auto</span>'}</div>` : ''}
       ${lastNote(en.exId, s.id) ? `<div class="lasttime note"><span class="muted">📝 Last note</span> ${esc(lastNote(en.exId, s.id))}</div>` : ''}
       <textarea id="exNote" rows="1" class="exnote" placeholder="📝 Notes on this exercise, e.g. seat 4">${esc(en.note || '')}</textarea>
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
@@ -898,7 +898,7 @@ function renderLogging(s) {
       <div id="tRestBox" class="${restClass(s)}"><div class="tlabel">Rest</div><div class="tval" id="tRest">${s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'}</div></div></div>
     <div class="row" style="margin-top:12px"><button class="icon" id="back" aria-label="Back">‹</button>
       <div class="grow"><div class="eyebrow">${prettyDay(s.date)} · ${done} of ${s.entries.length} done</div><h2>${esc(s.dayName)}</h2></div></div>
-    ${sessAim ? `<div class="lasttime aim"><span class="lime">✦ Aim for this session</span> · from the AI report on ${prettyDate(sessLast.date)}<br><b>${esc(sessAim)}</b></div>` : ''}
+    ${adds.map(a => `<div class="lasttime aim row" style="align-items:center"><div class="grow"><span class="lime">✦ Coach suggests adding</span> <b>${esc(ex(a.exId).name)}</b>${a.text ? ` · ${esc(a.text)}` : ''}</div><button class="link" data-addsug="${a.exId}">+ Add</button></div>`).join('')}
     ${s.entries.length ? `<div class="muted tiny" style="margin-top:10px">Tap an exercise to log it. Press and hold to move it.</div>` : `<div class="empty">No exercises yet.</div>`}
     <div id="exlist">${s.entries.map(row).join('')}</div>
     <button class="outline big" id="addEx" style="margin-top:4px">+ Add an exercise</button>
@@ -927,6 +927,7 @@ function renderLogging(s) {
     s.focus = cur ? s.entries.indexOf(cur) : -1; if (draft) draft.fi = s.focus;
     rerender();
   }, '.exhead');
+  $$('[data-addsug]').forEach(b => b.onclick = () => { const a = adds.find(x => x.exId === b.dataset.addsug); s.entries.push({ exId: a.exId, sets: [], coachAim: a.text }); openAt(s.entries.length - 1); });
   $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [] }); openAt(s.entries.length - 1); });
   $('#finish').onclick = () => openFinish(s);
   $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
@@ -1077,9 +1078,12 @@ Write a short, high-level report on the ${s.dayName} session on ${prettyDay(s.da
 Before writing, use web search (once or twice) to check the current hypertrophy evidence on the most important question this session raises, for example sets per muscle, rep ranges, exercise choice or progression.
 Start with exactly one line "Score: N/10" (a whole number), judging the session against that evidence for ${who()}'s goals and against ${who()}'s recent sessions of this type.
 Then 3 to 5 one-line "-" bullets covering only what matters most: how it went overall, the progress trend across the recent ${s.dayName} sessions (not just last time), and at least one objective point from the evidence, naming the source briefly in plain words.
-Then one line starting "**Next time:**" with 1 to 3 short targets (weights and reps).
+Then one line starting "**Next time:**" that sums up the plan for the next ${s.dayName} in a few words. It must agree with the TARGETS below.
 Under 120 words in total. No headings, no tables, no exercise-by-exercise breakdown.
-Finally, after everything else, add a block the app reads (it isn't shown to ${who()} and doesn't count towards the word limit): a line "TARGETS", then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is what to aim for next time, for example "82.5kg x 8, 8, 7" or "same weight, add 1 rep per set" or "20 min at level 8".`;
+Finally, after everything else, add a block the app reads (it isn't shown to ${who()} and doesn't count towards the word limit). These are the only aims ${who()} sees in the gym next time, shown on each exercise, so they must carry all of your advice for the next ${s.dayName}:
+- a line "TARGETS"
+- then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is concrete weight and reps per set for next time, based on the trend across the recent ${s.dayName} sessions and any reps in reserve logged, for example "82.5kg x 8, 8, 7" or "80kg x 12, 11, 11" or "20 min at level 8". If you want a change, put it in that exercise's target, for example "add a 4th set: 60kg x 12, 12, 10, 10" or "drop to 2 sets: 25kg x 15, 15". Keep each target under 12 words.
+- to suggest a new exercise, add a line "- ADD Exercise name: target", using an exact name from this library: ${data.exercises.filter(x => x.type !== 'cardio').map(x => x.name).join(', ')}. At most one ADD line, and only if it really helps.`;
 }
 
 function weekPrompt(wk) {
@@ -1244,6 +1248,47 @@ function reportTargets(text) {
   return t;
 }
 // The AI's target for this exercise, from the report on the latest session that included it
+// The report written on the most recent session of this type (Upper A from Upper A, etc.)
+function lastTypeReport(s) {
+  const rel = s.dayId ? relatedDayIds(s.dayId) : null;
+  const x = finishedSessions().find(x => x.id !== s.id && (rel ? rel.has(x.dayId) : x.dayName === s.dayName));
+  return x && x.ai ? { date: x.date, targets: reportTargets(x.ai.text) } : null;
+}
+// Exercises the last report says to add next time ("- ADD Reverse fly: 3 x 15 at 10kg"), not already in this session
+function coachAdds(s) {
+  const r = lastTypeReport(s); if (!r) return [];
+  const have = new Set(s.entries.map(e => e.exId)), out = [];
+  Object.entries(r.targets).forEach(([k, v]) => {
+    const m = k.match(/^add\s+(.+)$/); if (!m) return;
+    const x = data.exercises.find(e => e.name.toLowerCase() === m[1].trim());
+    if (x && !have.has(x.id)) out.push({ exId: x.id, text: v });
+  });
+  return out;
+}
+// One aim per exercise. 1) the coach's target from the last report on this session type;
+// 2) otherwise worked out from last time: hit the top of the rep range on every set -> add weight, else add a rep.
+function aimFor(en, s) {
+  if (en.coachAim) return { text: en.coachAim, coach: true };
+  const name = ex(en.exId).name.trim().toLowerCase(), r = lastTypeReport(s);
+  if (r && r.targets[name]) return { text: r.targets[name], coach: true };
+  return autoAim(en, s);
+}
+function autoAim(en, s) {
+  const x = ex(en.exId); if (x.type === 'cardio') return null;
+  const last = lastFor(en.exId, s.id); if (!last) return null;
+  const ws = working(last.sets).filter(st => st.w !== '' && +st.r > 0); if (!ws.length) return null;
+  const topW = Math.max(...ws.map(st => +st.w)), top = ws.filter(st => +st.w === topW);
+  const rr = String(en.target || '').match(/(\d+)\s*[-–]\s*(\d+)\s*$/), lo = rr ? +rr[1] : null, hi = rr ? +rr[2] : null;
+  const kg = data.unit === 'kg', step = kg ? (topW >= 20 ? 2.5 : topW >= 8 ? 2 : 1) : (topW >= 40 ? 5 : 2.5);
+  if (hi && top.every(st => +st.r >= hi) && topW > 0) {
+    const w = Math.round((topW + step) * 100) / 100;
+    return { text: `${w}${data.unit} × ${lo}+ on all ${top.length} sets`, coach: false };
+  }
+  const lowest = Math.min(...top.map(st => +st.r));
+  const reps = top.map(st => +st.r === lowest && (!hi || +st.r < hi) ? +st.r + 1 : +st.r);
+  const changed = reps.some((r, i) => r !== +top[i].r);
+  return { text: `${setsText(en.exId, reps.map(r => ({ w: topW, r })))}${changed ? '' : ' (match it)'}`, coach: false };
+}
 function aiTargetFor(exId, excludeId) {
   const last = lastFor(exId, excludeId);
   if (!last) return null;
