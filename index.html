@@ -721,6 +721,44 @@ async function sharePlan(pl) {
 }
 let sharedPlan = planFromLink(location.hash);
 if (sharedPlan) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+// Turn the plan agreed in Coach chat into a new saved plan (the current one stays in the Plan tab)
+let planBusy = false;
+async function planFromChat(msgs) {
+  if (planBusy) return; planBusy = true;
+  const b = $('#chatPlan'); if (b) { b.disabled = true; b.textContent = 'Building your plan… keep the app open'; }
+  try {
+    const history = msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text }));
+    while (history.length && history[0].role !== 'user') history.shift();
+    history.push({ role: 'user', content: `Turn the training plan we've agreed in this chat into the app's plan format.
+Include every training day of the new plan in order, with all of its exercises, sets and rep ranges. Where we didn't change something, keep it as it is in my current plan.
+Use exercise names from this library where one fits: ${data.exercises.map(x => x.name).join(', ')}.
+Each muscle must be one of: ${MUSCLES.join(', ')}.
+Reply with only JSON and no other text, in this shape: {"n":"Short plan name","d":[["Day name",[["Exercise name","Muscle",3,"8-12"]],false]]}. The last value of each day is true if that day is optional.
+If we haven't agreed any change to my plan, reply only {"none":"one short sentence saying so"}.` });
+    const r = await aiAsk(history, { system: coachContext(), effort: 'low' });
+    const j = r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1);
+    let pack; try { pack = JSON.parse(j); } catch (e) { throw new Error("The coach's answer wasn't a plan I could read. Try again."); }
+    if (pack.none) { toast(pack.none, 4000); return; }
+    const sp = planFromLink('#plan=' + btoa(unescape(encodeURIComponent(JSON.stringify(pack)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+    if (!sp || !sp.days.length) throw new Error("The coach's answer wasn't a plan I could read. Try again.");
+    previewPlan(sp, 'Your new plan', r.cost);
+  } catch (e) { toast(e.message, 4000); }
+  finally { planBusy = false; if (tab === 'coach') render(); }
+}
+function previewPlan(sp, title, cost) {
+  const cur = activePlan();
+  sheet(`<h2>${esc(title)}</h2><p><b>${esc(sp.name)}</b></p>
+    ${sp.days.map(d => `<div class="small" style="margin:8px 0"><b>${esc(d.name)}</b>${d.optional ? ' <span class="muted">(optional)</span>' : ''}<div class="muted">${d.items.map(i => `${esc(i.name)} ${i.sets}×${esc(i.reps)}`).join(' · ')}</div></div>`).join('')}
+    ${cost != null ? `<div class="muted tiny">about $${cost.toFixed(2)}</div>` : ''}
+    <button class="primary big" data-use style="margin-top:14px">Replace my current plan</button>
+    <div class="muted tiny center" style="margin-top:4px">"${esc(cur.name)}" stays saved in the Plan tab, so you can switch back any time.</div>
+    <button class="outline big" data-add style="margin-top:10px">Just save it to my plans</button>
+    <button class="link" data-x style="margin-top:8px">Cancel</button>`, el => {
+    $('[data-x]', el).onclick = closeSheet;
+    $('[data-add]', el).onclick = () => { addSharedPlan(sp); save(); closeSheet(); toast('Saved to your plans'); render(); };
+    $('[data-use]', el).onclick = () => { const pl = addSharedPlan(sp); data.activePlanId = pl.id; save(); closeSheet(); tab = 'gym'; toast(`Now using "${pl.name}"`); render(); window.scrollTo(0, 0); };
+  });
+}
 function offerSharedPlan() {
   if (!sharedPlan || data.needsSetup) return;
   const sp = sharedPlan; sharedPlan = null;
@@ -1428,6 +1466,7 @@ function renderCoach() {
         : `<div class="bubble coach${m.error ? ' err' : ''}"><div class="md">${m.error ? esc(m.text) : md(m.text)}</div>${m.cost != null ? `<div class="muted tiny" style="margin-top:6px">about $${m.cost.toFixed(2)}</div>` : ''}</div>`).join('')}
       ${chatBusy ? `<div class="bubble coach"><div class="ai-wait" style="margin:0"><span class="pulse"></span>Thinking… keep the app open</div><div class="md" id="live-chat"></div></div>` : ''}
     </div>
+    ${!chatBusy && aiKey() && msgs.some(m => m.role === 'assistant' && !m.error) ? `<button class="outline big" id="chatPlan" style="margin:4px 0 2px">📋&nbsp; Make what we agreed my plan</button><div class="muted tiny center" style="margin-bottom:10px">Builds a new plan from this chat for you to check. Uses a little AI credit.</div>` : ''}
     <div class="chatbox"><textarea id="chatIn" rows="2" placeholder="${data.chatAbout ? 'Ask about this report…' : 'Ask your coach…'}" ${chatBusy || !aiKey() ? 'disabled' : ''}></textarea>
       <button class="primary" id="chatSend" ${chatBusy || !aiKey() ? 'disabled' : ''}>Send</button></div>`;
   }
@@ -1459,6 +1498,7 @@ function renderCoach() {
   };
   $$('[data-q]').forEach(b => b.onclick = () => send(b.dataset.q));
   if ($('#chatSend')) $('#chatSend').onclick = () => send($('#chatIn').value);
+  if ($('#chatPlan')) $('#chatPlan').onclick = () => planFromChat(msgs);
   if ($('#chatNew')) $('#chatNew').onclick = () => { if (chatBusy) return; archiveChat(); save(); render(); toast('Saved to Past chats'); };
 }
 
