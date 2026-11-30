@@ -872,7 +872,7 @@ function renderLogging(s) {
   if (!s.startedAt) s.startedAt = Date.now();
   $('#app').innerHTML = `
     <div class="timerbar"><div><div class="tlabel">Session</div><div class="tval" id="tTotal">${clock(Date.now() - s.startedAt)}</div></div>
-      <div id="tRestBox" class="${restClass(s)}"><div class="tlabel">Since last set</div><div class="tval" id="tRest">${s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'}</div></div></div>
+      <div id="tRestBox" class="${restClass(s)}"><div class="tlabel">Rest timer</div><div class="tval" id="tRest">${s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'}</div></div></div>
     <div class="row" style="margin-top:12px"><button class="icon" id="back" aria-label="Back">‹</button>
       <div class="grow"><div class="eyebrow">${prettyDay(s.date)} · ${done} of ${s.entries.length} done</div><h2>${esc(s.dayName)}</h2></div></div>
     ${sessAim ? `<div class="lasttime aim"><span class="lime">✦ Aim for this session</span> · from the AI report on ${prettyDate(sessLast.date)}<br><b>${esc(sessAim)}</b></div>` : ''}
