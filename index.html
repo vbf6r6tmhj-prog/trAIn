@@ -1912,7 +1912,7 @@ function renderProgress() {
         <div class="muted small" style="margin-top:6px">${mains.length > 1 ? 'Main lifts' : 'Main lift'}:${mains.map(m => { const best = m.h.reduce((b, q) => (+q.top.w > +b.top.w || (+q.top.w === +b.top.w && +q.top.r > +b.top.r)) ? q : b); return `<div class="mainlift"><b style="color:var(--text)">${esc(ex(m.id).name)}</b> · best ${fmtKg(+best.top.w)} × ${best.top.r} on ${prettyDate(best.date)}</div>`; }).join('')}</div>
         ${openArea === a.name ? `<hr><div class="eyebrow" style="margin-bottom:6px">Each exercise · tap for its chart</div>
           ${st.hist.sort((x, y) => y.h.length - x.h.length).map(x => { const f = x.h[0], l = x.h[x.h.length - 1], pct = x.h.length > 1 ? Math.round((l.e / f.e - 1) * 100) : null;
-            const pv = x.h.length > 1 ? x.h[x.h.length - 2] : null, c = changeText(l.top, pv && pv.top);
+            const pv = x.h.length > 1 ? x.h[x.h.length - 2] : null, c = changeSets(l.sets, pv && pv.sets);
             return `<div class="exrow" data-ex="${x.id}"><div class="grow">${esc(ex(x.id).name)}<div class="muted tiny">latest ${fmtKg(+l.top.w)} × ${l.top.r} · <span class="${c.c}">${pv ? c.t + ' vs last' : 'first time'}</span></div></div>
               ${spark(x.h.map(p => p.e))}<span class="pct ${pct > 0 ? 'up' : pct < 0 ? 'down' : ''}">${pct === null ? 'new' : (pct > 0 ? '+' : '') + pct + '%'}</span></div>`; }).join('')}`
           : `<div class="more">Show exercises ›</div>`}
@@ -2130,9 +2130,30 @@ function changeText(now, was) {
   if (!was) return { t: 'new', c: '' };
   const dw = Math.round((+now.w - +was.w) * 100) / 100, dr = +now.r - +was.r;
   if (dw > 0) return { t: `▲ +${dw}${data.unit}`, c: 'up' };
-  if (dw < 0) return { t: `▼ ${dw}${data.unit}`, c: 'down' };
+  if (dw < 0) return { t: `▼ ${-dw}${data.unit}`, c: 'down' };
   if (dr > 0) return { t: `▲ +${dr} rep${dr === 1 ? '' : 's'}`, c: 'up' };
-  if (dr < 0) return { t: `▼ ${dr} rep${dr === -1 ? '' : 's'}`, c: 'down' };
+  if (dr < 0) return { t: `▼ ${-dr} rep${dr === -1 ? '' : 's'}`, c: 'down' };
+  return { t: '= same', c: '' };
+}
+// Compare all the working sets of an exercise with last time, not just the top set:
+// heavier top weight first, then more reps at that weight, then more reps overall, then more sets
+function changeSets(nowSets, wasSets) {
+  const ws = x => working(x || []).filter(st => st.w !== '' && +st.r > 0);
+  const a = ws(nowSets), b = ws(wasSets);
+  if (!b.length) return { t: 'new', c: '' };
+  if (!a.length) return { t: '–', c: '' };
+  const ta = Math.max(...a.map(st => +st.w)), tb = Math.max(...b.map(st => +st.w));
+  const dw = Math.round((ta - tb) * 100) / 100;
+  if (dw > 0) return { t: `▲ +${dw}${data.unit}`, c: 'up' };
+  if (dw < 0) return { t: `▼ ${-dw}${data.unit}`, c: 'down' };
+  const at = x => x.filter(st => +st.w === ta).reduce((n, st) => n + +st.r, 0);
+  const reps = x => x.reduce((n, st) => n + +st.r, 0);
+  let dr = at(a) - at(b); if (!dr) dr = reps(a) - reps(b);
+  if (dr > 0) return { t: `▲ +${dr} rep${dr === 1 ? '' : 's'}`, c: 'up' };
+  if (dr < 0) return { t: `▼ ${-dr} rep${dr === -1 ? '' : 's'}`, c: 'down' };
+  const ds = a.length - b.length;
+  if (ds > 0) return { t: `▲ +${ds} set${ds === 1 ? '' : 's'}`, c: 'up' };
+  if (ds < 0) return { t: `▼ ${-ds} set${ds === -1 ? '' : 's'}`, c: 'down' };
   return { t: '= same', c: '' };
 }
 const liftVol = x => x.entries.reduce((t, e) => ex(e.exId).type === 'cardio' ? t : t + working(e.sets).reduce((a, st) => a + (+st.w || 0) * (+st.r || 0), 0), 0);
@@ -2152,8 +2173,8 @@ function compareCardHtml(sessions) {
     const a = now.entries.find(e => e.exId === id), b = was.entries.find(e => e.exId === id);
     const ta = a && topSet(a.sets), tb = b && topSet(b.sets);
     if (!ta) return `<div class="cmprow muted"><span class="grow">${esc(ex(id).name)}</span><span class="small">not done this time</span></div>`;
-    const c = changeText(ta, tb);
-    return `<div class="cmprow"><span class="grow">${esc(ex(id).name)}${tb ? `<div class="muted tiny">was ${esc(setText(id, tb))}</div>` : ''}</span><b class="small">${esc(setText(id, ta))}</b><span class="chg ${c.c}">${c.t}</span></div>`;
+    const c = changeSets(a.sets, b && b.sets);
+    return `<div class="cmprow"><span class="grow">${esc(ex(id).name)}<div class="small"><b>${esc(setsText(id, a.sets))}</b></div>${tb ? `<div class="muted tiny">was ${esc(setsText(id, b.sets))}</div>` : ''}</span><span class="chg ${c.c}">${c.t}</span></div>`;
   }).join('');
   const fmt = n => Math.round(n).toLocaleString('en-GB');
   return `<div class="card" id="cmpCard"><div class="eyebrow">Last session vs the one before</div>
@@ -2175,7 +2196,7 @@ function openExerciseChart() {
       <div id="ptip" class="muted small" style="min-height:22px;margin-top:4px">Tap a point for that session.</div>
       <div class="eyebrow" style="margin-top:12px">Every session</div>
       ${(() => { let bw = -1, br = -1; const rows = pts.map((p, i) => { const pb = i > 0 && (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)); if (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)) { bw = +p.top.w; br = +p.top.r; }
-          const c = changeText(p.top, i ? pts[i - 1].top : null);
+          const c = changeSets(p.sets, i ? pts[i - 1].sets : null);
           return `<div class="cmprow"><span class="grow">${prettyDate(p.date)}${pb ? ' <span class="lime">★</span>' : ''}<div class="muted tiny">${esc(setsText(progEx, p.sets))}</div></span><span class="chg ${c.c}">${i ? c.t : 'first'}</span></div>`; });
         return rows.reverse().join(''); })()}`;
     $('[data-x]', $('#exsheet')).onclick = closeSheet;
