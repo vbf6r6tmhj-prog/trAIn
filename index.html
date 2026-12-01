@@ -160,7 +160,7 @@
   .sswipe { position: relative; overflow: hidden; }
   .sswipe > .pinner { position: relative; z-index: 1; background: #1f251c; transition: transform .2s; touch-action: pan-y; }
   .sswipe > .pinner.dragging { transition: none; }
-  .sswipe > .swipe-x { top: 2px; bottom: 2px; width: 88px; font-size: 15px; }
+  .sswipe > .swipe-x { top: 2px; bottom: 2px; width: 88px; font-size: 15px; border-radius: 0 12px 12px 0; }
   .swipe-x.left { left: 0; right: auto; border-radius: 16px 0 0 16px; }
   .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 13px; color: var(--muted); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
@@ -1137,8 +1137,8 @@ function renderLogging(s) {
       ${exNoteOpen === en ? `<textarea id="exNote" rows="2" class="exnote" placeholder="📝 Notes on this exercise, e.g. seat 4">${esc(en.note || '')}</textarea>`
         : `<button class="link" id="exNoteBtn" style="display:block;text-align:left;margin-top:8px;padding:4px 0;white-space:normal">📝 ${en.note ? `<span style="color:var(--text)">${esc(en.note)}</span>` : 'Add a note'}</button>`}
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
-      ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="sswipe"><button class="swipe-x left" data-sdel="${si}" aria-label="Delete set">Delete</button><div class="pinner"><div class="logged" data-edit="${si}">
-          <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(en.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}${st.pb ? '<span class="tag pb">★ new best</span>' : ''}</span><span class="muted">✎</span></div></div></div>`; }).join('')}<div class="muted tiny" style="margin-top:6px">Tap a set to change it. Swipe right to delete.</div></div>` : ''}
+      ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="sswipe"><button class="swipe-x" data-sdel="${si}" aria-label="Delete set">Delete</button><div class="pinner"><div class="logged" data-edit="${si}">
+          <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(en.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}${st.pb ? '<span class="tag pb">★ new best</span>' : ''}</span><span class="muted">✎</span></div></div></div>`; }).join('')}<div class="muted tiny" style="margin-top:6px">Tap a set to change it. Swipe left to delete.</div></div>` : ''}
       <div class="row" style="margin-top:16px"><h3 class="grow">${draft.editIndex !== null ? 'Edit set' : 'Set ' + (working(en.sets).length + 1)}</h3>
 </div>
       <div class="row" style="margin-top:14px;align-items:flex-start">
@@ -1233,7 +1233,7 @@ function renderLogging(s) {
     rerender();
   };
   $$('[data-edit]').forEach(b => b.onclick = () => openSetEdit(s, e, +b.dataset.edit));
-  $$('.sswipe > .pinner').forEach(el => swipeReveal(el, 88, 'right'));
+  $$('.sswipe > .pinner').forEach(el => swipeReveal(el, 88));
   $$('[data-sdel]').forEach(b => b.onclick = () => { e.sets.splice(+b.dataset.sdel, 1); rerender(); toast('Set deleted'); });
   if ($('#cancelEdit')) $('#cancelEdit').onclick = () => { draft = null; render(); };
   if ($('#delSet')) $('#delSet').onclick = () => { e.sets.splice(draft.editIndex, 1); draft = null; rerender(); };
