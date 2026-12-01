@@ -1893,7 +1893,7 @@ function renderCoach() {
   }
   $('#app').innerHTML = `
     <div class="row" style="margin-top:16px"><h1 class="grow">Coach<span class="dot">.</span></h1>${coachView === 'chat' && (msgs.length || data.chatAbout) ? `${aiKey() && lastA && !chatBusy ? '<button class="icon" id="chatMore" aria-label="More">⋯</button>' : ''}<button class="link" id="chatNew" style="margin-left:6px">New chat</button>` : ''}</div>
-    <div class="muted small">Ask anything about your training. The coach can see your plan, the last 5 weeks of workouts, your weight trend and your recent reports.</div>
+    <div class="muted tiny">Ask anything about your training. The coach sees your plan, last 5 weeks, weight and reports.</div>
     ${!aiKey() ? `<div class="card"><p>Add your AI key in <b>Settings</b> to use the coach.</p></div>` : ''}
     ${seg}${body}`;
   $$('[data-cv]').forEach(b => b.onclick = () => { coachView = b.dataset.cv; render(); window.scrollTo(0, 0); });
@@ -2196,7 +2196,7 @@ function areaStats(area, sessions, weeks) {
 
 function renderProgress() {
   const sessions = finishedSessions();
-  if (!sessions.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">Progress</h1><div class="empty">Log or import a few sessions and your progress will appear here.</div>${weightCardHtml()}`; wireWeightCard(); return; }
+  if (!sessions.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">Progress<span class="dot">.</span></h1><div class="empty">Log or import a few sessions and your progress will appear here.</div>${weightCardHtml()}`; wireWeightCard(); return; }
   // Weeks from the first logged week to this week, max 12
   const weeks = []; { const end = new Date(weekStart() + 'T12:00:00'); const first = new Date(weekOf(sessions[sessions.length - 1].date) + 'T12:00:00');
     for (let d = new Date(first); d <= end; d.setDate(d.getDate() + 7)) weeks.push(dstr(d)); }
@@ -2248,7 +2248,7 @@ function renderProgress() {
           : `<div class="more">Show exercises ›</div>`}
       </div>`; }
   $('#app').innerHTML = `
-    <h1 style="margin-top:16px">Progress</h1>
+    <h1 style="margin-top:16px">Progress<span class="dot">.</span></h1>
     <div class="muted">${weeks.length} week${weeks.length === 1 ? '' : 's'} of training · ${sessions.length} sessions</div>
     <div class="ptabs">${PROG_TABS.map(([id, name]) => `<button class="chip ${id === progTabSel ? 'on' : ''}" data-ptab="${id}">${esc(name)}</button>`).join('')}</div>
     <div class="muted tiny" style="margin-top:6px">Press and hold a card to reorder it. Swipe a card left to move it to another tab or remove it.</div>
@@ -2846,7 +2846,7 @@ const histOpen = new Set();   // sessions opened in the History list
 let histWeeksOpen = null;     // weeks unfolded in History (null = just the latest)
 function renderHistory() {
   const all = finishedSessions();
-  if (!all.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div>`; return; }
+  if (!all.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History<span class="dot">.</span></h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div>`; return; }
   const weeks = [...new Set(all.map(s => weekOf(s.date)))];
   if (histWeek) { histWeeksOpen = new Set([histWeek]); histWeek = null; }
   if (!histWeeksOpen) histWeeksOpen = new Set([weeks[0]]);
@@ -2861,7 +2861,7 @@ function renderHistory() {
         ${s.notes ? `<div class="muted small" style="margin-top:6px">${esc(s.notes)}</div>` : ''}
         <div class="row" style="margin-top:10px"><button class="outline grow" data-hedit="${s.id}">✎&nbsp; Edit</button><button class="outline grow" data-hrep="${s.id}">✦&nbsp; ${s.ai ? 'Report' : 'AI report'}</button></div>
       </div>` : ''}</div></div></div>`; };
-  $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1>
+  $('#app').innerHTML = `<h1 style="margin-top:16px">History<span class="dot">.</span></h1>
     <div class="muted tiny">Tap a week to open it, and a session to see it. Swipe a session right to delete it.</div>` +
     weeks.map(w => { const ss = all.filter(s => weekOf(s.date) === w), open = histWeeksOpen.has(w), v = ss.reduce((t, s) => t + liftVol(s), 0);
       return `<div class="hweek ${open ? 'open' : ''}" data-hw="${w}"><div class="grow"><b>Week of ${prettyDate(w)}</b><div class="muted small">${ss.length} session${ss.length === 1 ? '' : 's'}${v ? ' · ' + fmt(v) + data.unit + ' lifted' : ''}</div></div><span class="muted chev">›</span></div>
