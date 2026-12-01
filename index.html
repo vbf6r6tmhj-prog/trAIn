@@ -17,6 +17,12 @@
     --text: #eef1e8; --muted: #9aa392; --lime: #cfea7d; --lime-ink: #18200d; --lime-soft: #2b3524;
     --danger: #f0907e;
   }
+  @font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); }
+  @font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-display: swap; src: url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2'); }
+  h1, h2, .big-num, .score, .headline, .timerbar .tval, .hscore, .exnum { font-family: 'Barlow Condensed', -apple-system, sans-serif; }
+  h1 { text-transform: uppercase; letter-spacing: .01em; font-size: 38px; }
+  .headline .muted, .headline .small { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  h1.brand { text-transform: none; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { background: var(--bg); }
   html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }   /* no double-tap zoom */
@@ -27,7 +33,7 @@
     padding-bottom: calc(84px + env(safe-area-inset-bottom));
   }
   main { padding: calc(8px + env(safe-area-inset-top)) 16px 0; max-width: 640px; margin: 0 auto; }
-  .eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .eyebrow { font-size: 13px; font-weight: 600; color: var(--muted); }
   .eyebrow.lime { color: var(--lime); }
   h1 { font-size: 34px; line-height: 1.1; margin: 6px 0 4px; letter-spacing: -.02em; }
   h1 .dot { color: var(--lime); }
@@ -99,7 +105,7 @@
   .logged .n { color: #9fb36c; }
   .timerbar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; margin: 0 -16px; padding: max(8px, env(safe-area-inset-top)) 16px 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
   .timerbar > div { border-radius: 14px; padding: 8px 14px; background: var(--field); }
-  .timerbar .tlabel { font-size: 16px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--lime); }
+  .timerbar .tlabel { font-size: 16px; font-weight: 600; color: var(--lime); }
   .timerbar .tval.long { font-size: 34px; line-height: 61px; }
   .timerbar .tval { white-space: nowrap; font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
   .timerbar .rest.idle .tval { color: var(--muted); }
@@ -733,7 +739,7 @@ function renderSetup() {
   let html = '';
   if (st.step === 1) html = `
     <div class="eyebrow" style="margin-top:20px">Step 1 of 3</div>
-    <h1>${again ? 'Set up a new plan' : 'Welcome to trAIn'}<span class="dot">.</span></h1>
+    <h1>${again ? 'Set up a new plan' : 'Welcome to trAIn'}</h1>
     <p class="muted">${again ? 'Your history stays as it is. This just builds a new set of sessions.' : 'A gym log that remembers last time and coaches you. Let’s set it up. It takes a minute.'}</p>
     <div class="card">
       <label class="field" style="margin-top:0">Your first name</label><input id="suName" value="${esc(st.name)}" autocomplete="given-name">
@@ -1061,10 +1067,10 @@ function renderGym() {
   const doneThisWeek = new Set(weekSessions.map(s => s.dayId));
   $('#app').innerHTML = `
     <div class="eyebrow" style="margin-top:12px">${today}</div>
-    <h1>tr<span style="color:var(--lime)">AI</span>n</h1>
+    <h1 class="brand">tr<span style="color:var(--lime)">AI</span>n</h1>
     <div class="muted">${esc(plan.name)}</div>
-    ${backupDue() ? `<div class="resume" id="backupNag"><span style="font-size:18px">☁︎</span><div class="grow"><b>Back up to iCloud</b><div class="muted small">${backupAgeText()} It takes two taps.</div></div><span style="color:var(--lime)">Back up ›</span></div>` : ''}
-    ${data.profile && !data.profile.name ? `<div class="resume" id="aboutNag"><span style="font-size:18px">✦</span><div class="grow"><b>Tell the coach about you</b><div class="muted small">Your name, goals and any injuries, so the AI can tailor its advice.</div></div><span style="color:var(--lime)">Add ›</span></div>` : ''}
+    ${backupDue() ? `<div class="resume" id="backupNag"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.5-8.97A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5z"/></svg><div class="grow"><b>Back up to iCloud</b><div class="muted small">${backupAgeText()} It takes two taps.</div></div><span style="color:var(--lime)">Back up ›</span></div>` : ''}
+    ${data.profile && !data.profile.name ? `<div class="resume" id="aboutNag"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><div class="grow"><b>Tell the coach about you</b><div class="muted small">Your name, goals and any injuries, so the AI can tailor its advice.</div></div><span style="color:var(--lime)">Add ›</span></div>` : ''}
     ${data.current ? `<div class="swipe"><button class="swipe-x" id="resumeDel" aria-label="Delete session">✕</button><div class="resume" id="resume"><span class="pulse"></span><div class="grow"><b>Continue ${esc(data.current.dayName)}</b>
       <div class="muted small">${prettyDate(data.current.date)} · ${workingCount(data.current)} sets logged</div></div><span style="color:var(--lime)">Resume ›</span></div></div>` : ''}
     <div class="row" style="margin-top:22px"><h2 class="grow">Your sessions</h2><span class="muted small">${plan.days.length} days</span></div>
@@ -1193,7 +1199,7 @@ function renderLogging(s) {
           <div class="muted small">${n ? `${n} set${n === 1 ? '' : 's'} logged` : en.target ? 'Plan ' + esc(en.target) : esc(xx.muscle)}${en.swappedFrom ? ` · instead of ${esc(ex(en.swappedFrom).name)}` : ''}</div></div>
         <span class="muted chev${open ? ' dn' : ''}">›</span></div>`;
     const peek = `<div class="expeek">${last ? `<div><span class="muted">Last${last.same === false && s.dayId ? ` (${esc(last.from)})` : ''} ·</span> ${esc(setsText(en.exId, last.sets))}</div>` : `<div class="muted">First time</div>`}
-        ${aim ? `<div><span class="lime">${aim.coach ? '✦ ' : ''}Aim ·</span> ${esc(aim.text)}</div>` : ''}
+        ${aim ? `<div><span class="lime">${aim.coach ? 'Coach aim' : 'Aim'} ·</span> ${esc(aim.text)}</div>` : ''}
 </div>`;
     if (en.done && !open) return `<div class="excard fin" data-pk="${i}"><div class="exhead" data-fin="${i}">
         <span class="exnum done">✓</span>
@@ -1207,11 +1213,11 @@ function renderLogging(s) {
     return `<div class="excard open" data-pk="${i}" id="openex">${head}
       <div class="row" style="margin-top:4px"><div class="muted small grow">${esc(xx.muscle)}${!cardio && best !== null ? ` · best ${best}${data.unit}` : ''}</div><button class="link" id="quickSwap">⇄ Swap</button><button class="link danger" id="rmEx" style="margin-left:16px">Remove</button></div>
       <div class="lasttime">${last ? `<span class="muted">Last ${prettyDate(last.date)}${last.same === false && s.dayId ? ` (${esc(last.from)})` : ''}</span> <b>${esc(setsText(en.exId, last.sets))}</b>` : 'First time logging this exercise'}</div>
-      ${aim ? `<div class="lasttime aim"><span class="lime">${aim.coach ? '✦ ' : ''}Aim</span> <b>${esc(aim.text)}</b>${aim.why ? `<div class="muted tiny" style="margin-top:2px">${esc(aim.why)}</div>` : ''}</div>` : ''}
+      ${aim ? `<div class="lasttime aim"><span class="lime">${aim.coach ? 'Coach aim' : 'Aim'}</span> <b>${esc(aim.text)}</b>${aim.why ? `<div class="muted tiny" style="margin-top:2px">${esc(aim.why)}</div>` : ''}</div>` : ''}
       ${formTip(en.exId) ? `<div class="lasttime tip"><span class="lime">Form</span> ${esc(formTip(en.exId))}</div>` : ''}
-      ${lastNote(en.exId, s.id) ? `<div class="lasttime note"><span class="muted">📝 Last note</span> ${esc(lastNote(en.exId, s.id))}</div>` : ''}
-      ${exNoteOpen === en ? `<textarea id="exNote" rows="2" class="exnote" placeholder="📝 Notes on this exercise, e.g. seat 4">${esc(en.note || '')}</textarea>`
-        : `<button class="link" id="exNoteBtn" style="display:block;text-align:left;margin-top:8px;padding:4px 0;white-space:normal">📝 ${en.note ? `<span style="color:var(--text)">${esc(en.note)}</span>` : 'Add a note'}</button>`}
+      ${lastNote(en.exId, s.id) ? `<div class="lasttime note"><span class="muted">Last note</span> ${esc(lastNote(en.exId, s.id))}</div>` : ''}
+      ${exNoteOpen === en ? `<textarea id="exNote" rows="2" class="exnote" placeholder="Notes on this exercise, e.g. seat 4">${esc(en.note || '')}</textarea>`
+        : `<button class="link" id="exNoteBtn" style="display:block;text-align:left;margin-top:8px;padding:4px 0;white-space:normal">${en.note ? `<span style="color:var(--text)">${esc(en.note)}</span>` : 'Add a note'}</button>`}
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
       ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="sswipe"><button class="swipe-x" data-sdel="${si}" aria-label="Delete set">Delete</button><div class="pinner"><div class="logged" data-edit="${si}">
           <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(en.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}${st.pb ? '<span class="tag pb">★ new best</span>' : ''}</span><span class="muted">✎</span></div></div></div>`; }).join('')}<div class="muted tiny" style="margin-top:6px">Tap a set to change it. Swipe left to delete.</div></div>` : ''}
@@ -1239,14 +1245,14 @@ function renderLogging(s) {
       <div id="tRestBox" class="${restClass(s)}"><div class="tlabel">Rest</div><div class="tval" id="tRest">${s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'}</div></div></div>
     <div class="row" style="margin-top:12px"><button class="icon" id="back" aria-label="Back">‹</button>
       <div class="grow"><div class="eyebrow">${prettyDay(s.date)} · ${done} of ${s.entries.length} done</div><h2>${esc(s.dayName)}</h2></div></div>
-    ${s.startedAt ? '' : `<button class="primary big" id="startWk" style="margin-top:12px">▶&nbsp; Start workout</button>`}
-    ${adds.map(a => `<div class="lasttime aim row" style="align-items:center"><div class="grow"><span class="lime">✦ Coach suggests adding</span> <b>${esc(ex(a.exId).name)}</b>${a.text ? ` · ${esc(a.text)}` : ''}</div><button class="link" data-addsug="${a.exId}">+ Add</button></div>`).join('')}
+    ${s.startedAt ? '' : `<button class="primary big" id="startWk" style="margin-top:12px">Start workout</button>`}
+    ${adds.map(a => `<div class="lasttime aim row" style="align-items:center"><div class="grow"><span class="lime">Coach suggests adding</span> <b>${esc(ex(a.exId).name)}</b>${a.text ? ` · ${esc(a.text)}` : ''}</div><button class="link" data-addsug="${a.exId}">+ Add</button></div>`).join('')}
     ${s.entries.length ? '' : `<div class="empty">No exercises yet.</div>`}
     <div id="exlist">${s.entries.map(row).join('')}</div>
     <button class="outline big" id="addEx" style="margin-top:4px">+ Add an exercise</button>
     <div class="card"><label class="field" for="notes" style="margin-top:0">General notes</label>
       <textarea id="notes" rows="2" placeholder="How did it feel? Any changes?">${esc(s.notes)}</textarea></div>
-    <button class="blue big" id="finish" style="margin-top:6px">🏁&nbsp; Finish session</button>
+    <button class="blue big" id="finish" style="margin-top:6px">Finish session</button>
     ${allDone || !s.entries.length ? '' : `<div class="muted tiny center" style="margin-top:6px">${s.entries.length - done} exercise${s.entries.length - done === 1 ? '' : 's'} not finished yet</div>`}
     <div class="center" style="margin:8px 0 20px"><button class="link danger" id="discard">Delete this session</button></div>`;
 
@@ -1281,7 +1287,7 @@ function renderLogging(s) {
   if ($('#finEx')) $('#finEx').onclick = () => {
     e.done = true; draft = null;
     const next = s.entries.findIndex(en => !en.done);
-    s.focus = -1; rerender(); toast(next < 0 ? 'All exercises done 💪' : `${x.name} done ✓`);
+    s.focus = -1; rerender(); toast(next < 0 ? 'All exercises done' : `${x.name} done ✓`);
     if (next < 0) { const f = $('#finish'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   };
   if ($('#exNoteBtn')) $('#exNoteBtn').onclick = () => { exNoteOpen = e; render(); const t = $('#exNote'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } };
@@ -1309,7 +1315,7 @@ function renderLogging(s) {
         if (beats(st, b)) st.pb = true;
       }
       if (!s.startedAt) s.startedAt = Date.now();   // logged without tapping Start: start the clock now
-      e.sets.push(st); s.restFrom = Date.now(); s.restEx = fi; const sg = suggestion(s, e); draft = { fi, en: e, w: draft.warm ? draft.w : sg.w, r: draft.warm ? draft.r : sg.r, warm: false, rir: '', editIndex: null }; if (st.pb) { toast(`🎉 New best! ${setText(e.exId, st)}`, 3000); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (er) {} } else toast(st.warm ? 'Warm-up logged' : 'Set logged'); }
+      e.sets.push(st); s.restFrom = Date.now(); s.restEx = fi; const sg = suggestion(s, e); draft = { fi, en: e, w: draft.warm ? draft.w : sg.w, r: draft.warm ? draft.r : sg.r, warm: false, rir: '', editIndex: null }; if (st.pb) { toast(`New best! ${setText(e.exId, st)}`, 3000); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (er) {} } else toast(st.warm ? 'Warm-up logged' : 'Set logged'); }
     rerender();
   };
   $$('[data-edit]').forEach(b => b.onclick = () => openSetEdit(s, e, +b.dataset.edit));
@@ -1334,7 +1340,7 @@ function renderPastSummary(s) {
       <div><b>${mins !== null && mins > 0 ? mins : s.effort || '–'}</b><span class="muted tiny">${mins !== null && mins > 0 ? 'minutes' : 'effort'}</span></div></div>
       ${s.entries.map(e => `<div class="cmprow" style="align-items:flex-start"><span class="grow"><b>${esc(ex(e.exId).name)}</b>
         <div class="small">${working(e.sets).length ? esc(setsText(e.exId, e.sets)) : '<span class="muted">no sets</span>'}</div>
-        ${e.note ? `<div class="muted small">📝 ${esc(e.note)}</div>` : ''}</span>${working(e.sets).some(st => st.pb) ? '<span class="tag pb">★ best</span>' : ''}</div>`).join('')}
+        ${e.note ? `<div class="muted small">Note: ${esc(e.note)}</div>` : ''}</span>${working(e.sets).some(st => st.pb) ? '<span class="tag pb">★ best</span>' : ''}</div>`).join('')}
       ${s.notes ? `<div class="muted small" style="margin-top:10px">${esc(s.notes)}</div>` : ''}</div>
     <button class="outline big" id="pastEdit">✎&nbsp; Edit session</button>
     <div class="center" style="margin:12px 0 20px"><button class="link danger" id="del">Delete session</button></div>`;
@@ -1363,7 +1369,7 @@ function renderEditPast(s) {
         ${cardio ? '<span></span>' : `<select data-rir="${ei}:${si}" aria-label="Reps in reserve">${['', ...rirOpts()].map(v => `<option value="${v}" ${String(st.rir ?? '') === String(v) ? 'selected' : ''}>${v === '' ? '–' : v === 'failed' ? 'Fail' : v}</option>`).join('')}</select>`}
         <button class="mini" data-dels="${ei}:${si}" aria-label="Remove set">−</button></div>`).join('')}
       <button class="link small" data-adds="${ei}" style="margin-top:6px">+ Add set</button>
-      <input class="exnote" data-note="${ei}" value="${esc(e.note || '')}" placeholder="📝 Note on this exercise"></div>`; }).join('')}
+      <input class="exnote" data-note="${ei}" value="${esc(e.note || '')}" placeholder="Note on this exercise"></div>`; }).join('')}
     <button class="outline big" id="addEx">+ Add an exercise</button>
     <label class="field">General notes</label><textarea id="notes" rows="2">${esc(d.notes || '')}</textarea>
     <div class="center" style="margin:14px 0 20px"><button class="link danger" id="del">Delete this session</button></div>`;
@@ -1780,18 +1786,18 @@ function partsHtml(text) {
 
 // The report card shown on a past session, and the weekly review card on Progress
 function aiCardHtml(id, title, report, what) {
-  if (aiBusy[id]) return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div><div class="ai-wait"><span class="pulse"></span><span class="grow">Writing your ${what}… checking the research, usually a minute or two. Keep the app open until it's done.</span><span class="secs muted tiny"></span></div><div class="md" id="live-${id}"></div></div>`;
+  if (aiBusy[id]) return `<div class="card ai"><div class="eyebrow lime">${title}</div><div class="ai-wait"><span class="pulse"></span><span class="grow">Writing your ${what}… checking the research, usually a minute or two. Keep the app open until it's done.</span><span class="secs muted tiny"></span></div><div class="md" id="live-${id}"></div></div>`;
   if (report) {
     const { score, body } = splitScore(report.text), open = aiOpen.has(id);
     const gist = (body.split('\n').map(l => l.replace(/^\s*([-*]|#+)\s*/, '').replace(/\*\*/g, '').trim()).find(l => l) || '');
-    return `<div class="card ai"><div class="row" data-ai-fold="${id}" style="cursor:pointer"><div class="grow"><div class="eyebrow lime">✦ ${title}</div></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}<span class="muted chev${open ? ' dn' : ''}" style="margin-left:8px">›</span></div>
+    return `<div class="card ai"><div class="row" data-ai-fold="${id}" style="cursor:pointer"><div class="grow"><div class="eyebrow lime">${title}</div></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}<span class="muted chev${open ? ' dn' : ''}" style="margin-left:8px">›</span></div>
       ${open ? `${partsHtml(report.text)}<div class="md">${md(body)}</div>` : `<div class="muted small" data-ai-fold="${id}" style="cursor:pointer;margin-top:6px">${esc(gist.length > 140 ? gist.slice(0, 137) + '…' : gist)} <span class="lime">Read more</span></div>`}
       ${open ? `<div class="row" style="margin-top:10px"><span class="muted tiny grow">Written ${prettyDate(report.at.slice(0, 10))}${report.cost != null ? ` · cost about $${report.cost.toFixed(2)}` : ''}</span><button class="link" data-ai-ask="${id}" style="margin-right:14px">Ask about this</button><button class="link" data-ai-go="${id}">Rewrite</button></div>` : ''}</div>`;
   }
-  return `<div class="card ai"><div class="eyebrow lime">✦ ${title}</div>
+  return `<div class="card ai"><div class="eyebrow lime">${title}</div>
     ${aiKey() ? `<button class="primary big" data-ai-go="${id}" style="margin-top:12px">Write my ${what}</button>`
-      : `<p class="muted small">Add your AI key in Settings to get this in the app, or copy it into Claude or ChatGPT yourself.</p>`}
-    <button class="link" data-ai-copy="${id}" style="margin-top:8px">Copy for Claude or ChatGPT</button></div>`;
+      : `<p class="muted small">Add your AI key in Settings to get this in the app, or copy the prompt into any AI chat yourself.</p>`}
+    <button class="link" data-ai-copy="${id}" style="margin-top:8px">Copy the prompt</button></div>`;
 }
 const aiOpen = new Set();   // which report cards are unfolded (resets when the app restarts)
 function wireAiCard(id, promptFn, store, opts) {
@@ -1807,8 +1813,8 @@ function wireAiCard(id, promptFn, store, opts) {
   $$(`[data-ai-ask="${id}"]`).forEach(b => b.onclick = () => { const r = allReports().find(x => x.key === id || x.key === 's-' + id); if (r) askAbout(r); });
   $$(`[data-ai-copy="${id}"]`).forEach(b => b.onclick = async () => {
     const text = coachBrief() + '\n\n' + promptFn();
-    try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into Claude or ChatGPT'); }
-    catch (e) { sheet(`<h2>Copy this</h2><p class="muted small">Select all and copy, then paste into Claude or ChatGPT.</p><textarea rows="10" readonly>${esc(text)}</textarea>`); }
+    try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into any AI chat'); }
+    catch (e) { sheet(`<h2>Copy this</h2><p class="muted small">Select all and copy, then paste into any AI chat.</p><textarea rows="10" readonly>${esc(text)}</textarea>`); }
   });
 }
 // A short fingerprint of what the AI was sent, so an unchanged rewrite can be spotted before paying for it
@@ -1896,7 +1902,7 @@ function askAbout(rep) {
 }
 function openReport(rep) {
   const { score, body } = splitScore(rep.r.text);
-  sheet(`<div class="row"><div class="grow"><div class="eyebrow lime">✦ ${rep.kind}</div><h2>${esc(rep.title)}</h2></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}<button class="icon" data-x>✕</button></div>
+  sheet(`<div class="row"><div class="grow"><div class="eyebrow lime">${rep.kind}</div><h2>${esc(rep.title)}</h2></div>${score !== null ? `<div class="score">${score}<span>/10</span></div>` : ''}<button class="icon" data-x>✕</button></div>
     <div style="max-height:55vh;overflow:auto">${partsHtml(rep.r.text)}<div class="md">${md(body)}</div></div>
     <button class="primary big" id="askRep" style="margin-top:12px">Ask the coach about this</button>`, el => {
     $('[data-x]', el).onclick = closeSheet;
@@ -1942,12 +1948,12 @@ function renderCoach() {
         : `<div class="bubble coach${m.error ? ' err' : ''}"><div class="md">${m.error ? esc(m.text) : md(m.text)}</div>${m.cost != null ? `<div class="muted tiny" style="margin-top:6px">about $${m.cost.toFixed(2)}</div>` : ''}</div>`).join('')}
       ${chatBusy ? `<div class="bubble coach"><div class="ai-wait" style="margin:0"><span class="pulse"></span>Thinking… keep the app open</div><div class="md" id="live-chat"></div></div>` : ''}
     </div>
-    ${!chatBusy && aiKey() && (fit.plan || fit.card) ? `<div class="chat-acts">${fit.plan ? '<button class="chip" id="chatPlan">📋 Use this to change my plan</button>' : ''}${fit.card ? '<button class="chip" id="chatCard">📈 Track this on Progress</button>' : ''}</div>` : ''}
+    ${!chatBusy && aiKey() && (fit.plan || fit.card) ? `<div class="chat-acts">${fit.plan ? '<button class="chip" id="chatPlan">Use this to change my plan</button>' : ''}${fit.card ? '<button class="chip" id="chatCard">Track this on Progress</button>' : ''}</div>` : ''}
     <div class="chatbox"><textarea id="chatIn" rows="2" placeholder="${data.chatAbout ? 'Ask about this report…' : 'Ask your coach…'}" ${chatBusy || !aiKey() ? 'disabled' : ''}></textarea>
       <button class="primary" id="chatSend" ${chatBusy || !aiKey() ? 'disabled' : ''}>Send</button></div>`;
   }
   $('#app').innerHTML = `
-    <div class="row" style="margin-top:16px"><h1 class="grow">Coach<span class="dot">.</span></h1>${coachView === 'chat' && (msgs.length || data.chatAbout) ? `${aiKey() && lastA && !chatBusy ? '<button class="icon" id="chatMore" aria-label="More">⋯</button>' : ''}<button class="link" id="chatNew" style="margin-left:6px">New chat</button>` : ''}</div>
+    <div class="row" style="margin-top:16px"><h1 class="grow">Coach</h1>${coachView === 'chat' && (msgs.length || data.chatAbout) ? `${aiKey() && lastA && !chatBusy ? '<button class="icon" id="chatMore" aria-label="More">⋯</button>' : ''}<button class="link" id="chatNew" style="margin-left:6px">New chat</button>` : ''}</div>
     <div class="muted tiny">Ask anything about your training. The coach sees your plan, every session (last 5 weeks in full, older ones summed up), weight and reports.</div>
     ${!aiKey() ? `<div class="card"><p>Add your AI key in <b>Settings</b> to use the coach.</p></div>` : ''}
     ${seg}${body}`;
@@ -1978,8 +1984,8 @@ function renderCoach() {
   if ($('#chatPlan')) $('#chatPlan').onclick = () => startPlanBuilder(activePlan(), msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text })));
   if ($('#chatCard')) $('#chatCard').onclick = () => cardFromAi(msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text })), true);
   if ($('#chatMore')) $('#chatMore').onclick = () => sheet(`<h2>Use this chat</h2>
-      <button class="pick" data-a="plan">📋 Change my plan with the coach<div class="muted tiny">Opens a copy of your plan with this chat carried over</div></button>
-      <button class="pick" data-a="card">📈 Add a Progress card from this chat<div class="muted tiny">Makes a chart from what you discussed, for you to check first</div></button>
+      <button class="pick" data-a="plan">Change my plan with the coach<div class="muted tiny">Opens a copy of your plan with this chat carried over</div></button>
+      <button class="pick" data-a="card">Add a Progress card from this chat<div class="muted tiny">Makes a chart from what you discussed, for you to check first</div></button>
       <button class="pick" data-a="cancel">Cancel</button>`, el => $$('[data-a]', el).forEach(x => x.onclick = () => { closeSheet(); const a = x.dataset.a;
         const h = msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text }));
         if (a === 'plan') startPlanBuilder(activePlan(), h); if (a === 'card') cardFromAi(h, true); }));
@@ -2146,17 +2152,17 @@ function openSummary(s) {
   const heaviest = lifts(s).map(e => ({ id: e.exId, st: topOf(e) })).filter(x => x.st).sort((a, b) => +b.st.w - +a.st.w)[0];
   const fmt = n => Math.round(n).toLocaleString('en-GB');
   const cheer = bests.length ? 'Brilliant session!' : ups.length ? 'Great work, you moved forward!' : diff !== null && diff >= 0.5 ? 'More work than last time!' : 'Another one in the bank!';
-  sheet(`<div class="hero"><div class="pop" style="font-size:48px">${bests.length ? '🏆' : '🎉'}</div><h2 style="margin:4px 0 2px">${esc(s.dayName)} done!</h2><div class="muted">${cheer}</div></div>
+  sheet(`<div class="hero"><div class="pop big-num" style="font-size:48px;color:var(--lime)">${bests.length ? '★' : '✓'}</div><h2 style="margin:4px 0 2px">${esc(s.dayName)} done!</h2><div class="muted">${cheer}</div></div>
     ${v ? `<div class="hero" style="margin-top:10px"><div class="eyebrow">Total weight lifted</div><div class="big">${fmt(v)}${data.unit}</div>
       ${diff !== null && diff >= 0.5 ? `<div class="up small">▲ ${Math.round(diff)}% more than last ${esc(prev.dayName)} (${fmt(pv)}${data.unit})</div>` : diff !== null && diff > -0.5 ? `<div class="muted small">Same as last ${esc(prev.dayName)}</div>` : prev && pv ? `<div class="muted small">Last ${esc(prev.dayName)}: ${fmt(pv)}${data.unit}</div>` : ''}</div>` : ''}
     <div class="statgrid"><div><b>${sets}</b><span class="muted tiny">sets</span></div><div><b>${reps}</b><span class="muted tiny">reps</span></div><div><b>${mins !== null && mins > 0 && mins < 600 ? mins + 'm' : inWeek + '/' + target}</b><span class="muted tiny">${mins !== null && mins > 0 && mins < 600 ? 'minutes' : 'this week'}</span></div></div>
     ${bests.length || ups.length || heaviest ? `<div class="card" style="margin-top:12px">
       ${bests.map(b => `<div class="bestrow"><span class="lime">★</span><span class="grow"><b>New best</b> · ${esc(ex(b.id).name)}</span><b>${esc(setText(b.id, b.st))}</b></div>`).join('')}
       ${ups.map(u => `<div class="bestrow"><span class="lime">▲</span><span class="grow">${esc(ex(u.id).name)} <span class="muted small">was ${esc(setText(u.id, u.was))}</span></span><b>${esc(setText(u.id, u.st))}</b></div>`).join('')}
-      ${heaviest ? `<div class="bestrow"><span>🏋️</span><span class="grow">Heaviest lift · ${esc(ex(heaviest.id).name)}</span><b>${esc(setText(heaviest.id, heaviest.st))}</b></div>` : ''}
-      <div class="bestrow"><span>📅</span><span class="grow">This week</span><b>${inWeek} of ${target} sessions</b></div>
+      ${heaviest ? `<div class="bestrow"><span class="grow">Heaviest lift · ${esc(ex(heaviest.id).name)}</span><b>${esc(setText(heaviest.id, heaviest.st))}</b></div>` : ''}
+      <div class="bestrow"><span class="grow">This week</span><b>${inWeek} of ${target} sessions</b></div>
     </div>` : ''}
-    ${aiKey() && !(data.aiAuto || {}).session ? `<button class="primary big" data-rep style="margin-top:6px">✦&nbsp; Write the AI report</button><div class="muted tiny center" style="margin-top:4px">Uses a little AI credit. Keep the app open while it writes.</div>` : ''}
+    ${aiKey() && !(data.aiAuto || {}).session ? `<button class="primary big" data-rep style="margin-top:6px">Write the AI report</button><div class="muted tiny center" style="margin-top:4px">Uses a little AI credit. Keep the app open while it writes.</div>` : ''}
     <button class="outline big" data-view style="margin-top:8px">See the session</button>
     <button class="outline big" data-ok style="margin-top:8px">Done</button>`, el => {
     $('[data-ok]', el).onclick = closeSheet;
@@ -2252,7 +2258,7 @@ function areaStats(area, sessions, weeks) {
 
 function renderProgress() {
   const sessions = finishedSessions();
-  if (!sessions.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">Progress<span class="dot">.</span></h1><div class="empty">Log or import a few sessions and your progress will appear here.</div>${weightCardHtml()}`; wireWeightCard(); return; }
+  if (!sessions.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">Progress</h1><div class="empty">Log or import a few sessions and your progress will appear here.</div>${weightCardHtml()}`; wireWeightCard(); return; }
   // Weeks from the first logged week to this week, max 12
   const weeks = []; { const end = new Date(weekStart() + 'T12:00:00'); const first = new Date(weekOf(sessions[sessions.length - 1].date) + 'T12:00:00');
     for (let d = new Date(first); d <= end; d.setDate(d.getDate() + 7)) weeks.push(dstr(d)); }
@@ -2304,13 +2310,13 @@ function renderProgress() {
           : `<div class="more">Show exercises <span class="chev">›</span></div>`}
       </div>`; }
   $('#app').innerHTML = `
-    <h1 style="margin-top:16px">Progress<span class="dot">.</span></h1>
+    <h1 style="margin-top:16px">Progress</h1>
     <div class="muted">${weeks.length} week${weeks.length === 1 ? '' : 's'} of training · ${sessions.length} sessions</div>
     <div class="ptabs">${PROG_TABS.map(([id, name]) => `<button class="chip ${id === progTabSel ? 'on' : ''}" data-ptab="${id}">${esc(name)}</button>`).join('')}</div>
     ${since && progTabSel === 'parts' ? `<div class="muted tiny" style="margin-top:2px">Body part graphs start from ${prettyDate(since)}, when you started "${esc(activePlan().name)}".</div>` : ''}
     <div id="pcards">${shown.map(([k, h]) => `<div class="pcard" data-pk="${k}"><button class="swipe-m" data-move="${k}">Move</button><button class="swipe-x" data-hide="${k}" aria-label="Remove card">Remove</button><div class="pinner">${h}</div></div>`).join('')}</div>
     ${shown.length ? '' : `<div class="empty">No cards on this tab yet. Swipe a card left on another tab and tap Move, or use the button below.</div>`}
-    <button class="outline big" id="manageCards" style="margin:6px 0 14px">＋ Add or restore cards</button>
+    <button class="outline big" id="manageCards" style="margin:6px 0 14px">+ Add or restore cards</button>
     <p class="muted tiny" ${progTabSel === "parts" ? "" : "hidden"}>Strength % uses an estimated 1-rep max from your best set (weight and reps combined), compared with the first time you logged each exercise in this cycle, averaged across the exercises you did that week. Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
 
   wireWeightCard();
@@ -2910,7 +2916,7 @@ const histOpen = new Set();   // sessions opened in the History list
 let histWeeksOpen = null;     // weeks unfolded in History (null = just the latest)
 function renderHistory() {
   const all = finishedSessions();
-  if (!all.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History<span class="dot">.</span></h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div>`; return; }
+  if (!all.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div>`; return; }
   const weeks = [...new Set(all.map(s => weekOf(s.date)))];
   if (histWeek) { histWeeksOpen = new Set([histWeek]); histWeek = null; }
   if (!histWeeksOpen) histWeeksOpen = new Set([weeks[0]]);
@@ -2921,11 +2927,11 @@ function renderHistory() {
       <div class="grow"><b>${esc(s.dayName)}</b><div class="muted small">${prettyDay(s.date)} · ${workingCount(s)} sets${liftVol(s) ? ' · ' + fmt(liftVol(s)) + data.unit : ''}</div></div>
       ${sc !== null ? `<span class="hscore">${sc}/10</span>` : ''}<span class="muted chev${open ? ' dn' : ''}">›</span></div>
       ${open ? `<div class="hopen">
-        <ul class="hist-sets" style="margin:0">${s.entries.map(e => `<li><b>${esc(ex(e.exId).name)}</b>${working(e.sets).some(st => st.pb) ? ' <span class="lime tiny">★</span>' : ''}<div class="muted small">${working(e.sets).length ? esc(setsText(e.exId, e.sets)) : 'no sets'}</div>${e.note ? `<div class="muted tiny">📝 ${esc(e.note)}</div>` : ''}</li>`).join('')}</ul>
+        <ul class="hist-sets" style="margin:0">${s.entries.map(e => `<li><b>${esc(ex(e.exId).name)}</b>${working(e.sets).some(st => st.pb) ? ' <span class="lime tiny">★</span>' : ''}<div class="muted small">${working(e.sets).length ? esc(setsText(e.exId, e.sets)) : 'no sets'}</div>${e.note ? `<div class="muted tiny">Note: ${esc(e.note)}</div>` : ''}</li>`).join('')}</ul>
         ${s.notes ? `<div class="muted small" style="margin-top:6px">${esc(s.notes)}</div>` : ''}
-        <div class="row" style="margin-top:10px"><button class="outline grow" data-hedit="${s.id}">✎&nbsp; Edit</button><button class="outline grow" data-hrep="${s.id}">✦&nbsp; ${s.ai ? 'Report' : 'AI report'}</button></div>
+        <div class="row" style="margin-top:10px"><button class="outline grow" data-hedit="${s.id}">Edit</button><button class="outline grow" data-hrep="${s.id}">${s.ai ? 'Report' : 'AI report'}</button></div>
       </div>` : ''}</div></div></div>`; };
-  $('#app').innerHTML = `<h1 style="margin-top:16px">History<span class="dot">.</span></h1>` +
+  $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1>` +
     weeks.map(w => { const ss = all.filter(s => weekOf(s.date) === w), open = histWeeksOpen.has(w), v = ss.reduce((t, s) => t + liftVol(s), 0);
       return `<div class="hweek ${open ? 'open' : ''}" data-hw="${w}"><div class="grow"><b>Week of ${prettyDate(w)}</b><div class="muted small">${ss.length} session${ss.length === 1 ? '' : 's'}${v ? ' · ' + fmt(v) + data.unit + ' lifted' : ''}</div></div><span class="muted chev">›</span></div>
         ${open ? `<div class="hweek-body">${ss.map(sessRow).join('')}</div>` : ''}`; }).join('') + '<div style="height:20px"></div>';
@@ -2954,12 +2960,12 @@ function renderPlan() {
   const p = data.plans.find(x => x.id === planViewId) || activePlan(), inUse = p.id === data.activePlanId;
   if (planOpenFor !== p.id) { planOpenFor = p.id; planDaysOpen.clear(); planLibOpen = false; }
   const totalSets = d => d.items.reduce((t, it) => t + (+it.sets || 0), 0);
-  let html = `<div class="row" style="margin-top:16px"><h1 class="grow">Plan<span class="dot">.</span></h1><button class="icon" data-pmenu="${p.id}" aria-label="Plan options">⋯</button></div>
+  let html = `<div class="row" style="margin-top:16px"><h1 class="grow">Plan</h1><button class="icon" data-pmenu="${p.id}" aria-label="Plan options">⋯</button></div>
     <div class="card" style="padding:12px 14px">
     <select id="planPick" style="font-weight:700">${data.plans.map(x => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}${x.id === data.activePlanId ? ' (in use)' : ''}</option>`).join('')}</select>
     ${inUse ? `<div class="lime small" style="margin-top:8px">✓ In use · ${p.days.length} session${p.days.length === 1 ? '' : 's'}</div>`
       : `<div class="muted tiny" style="margin-top:8px">Just looking. "${esc(activePlan().name)}" is still in use.</div><button class="primary big" data-puse="${p.id}" style="margin-top:10px">Use this plan</button>`}
-    <div class="row" style="margin-top:10px">${aiKey() ? `<button class="outline grow" id="planCoach" style="white-space:nowrap">💬 Coach</button>` : ''}<button class="outline grow" id="sharePlan">Share</button><button class="outline grow" id="newPlan">+ New</button></div></div>
+    <div class="row" style="margin-top:10px">${aiKey() ? `<button class="outline grow" id="planCoach" style="white-space:nowrap">Coach</button>` : ''}<button class="outline grow" id="sharePlan">Share</button><button class="outline grow" id="newPlan">+ New</button></div></div>
     <div style="height:6px"></div>`;
   html += '<div id="pdays">';
   p.days.forEach((d, di) => {
@@ -3130,7 +3136,7 @@ function wireRestWin() {
 }
 // Which Settings tab is showing
 let settingsTab = 'general';
-const SET_TABS = [['general', 'General'], ['ai', '✦ AI'], ['data', 'Import and backup']];
+const SET_TABS = [['general', 'General'], ['ai', 'AI'], ['data', 'Import and backup']];
 const setOpen = new Set();   // Settings cards that are unfolded (by title)
 // All logged sets as a CSV spreadsheet, handed to the share sheet (Save to Files) or downloaded
 async function exportCsv() {
@@ -3149,7 +3155,7 @@ async function exportCsv() {
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Spreadsheet downloaded');
 }
 function renderSettings() {
-  $('#app').innerHTML = `<h1 style="margin-top:16px">Settings<span class="dot">.</span></h1>
+  $('#app').innerHTML = `<h1 style="margin-top:16px">Settings</h1>
     <div class="ptabs">${SET_TABS.map(([id, name]) => `<button class="chip ${id === settingsTab ? 'on' : ''}" data-stab="${id}">${name}</button>`).join('')}</div>
     <div data-spane="general" ${settingsTab === 'general' ? '' : 'hidden'}>
     <div class="card"><h3>Units</h3>
@@ -3167,11 +3173,11 @@ function renderSettings() {
       <div class="dual"><div class="track" id="rwTrack"></div><input type="range" id="rwA" min="0.5" max="6" step="0.25" aria-label="Green starts"><input type="range" id="rwB" min="0.5" max="6" step="0.25" aria-label="Green ends"></div>
       <div class="row muted tiny"><span class="grow">0:30</span><span>6:00</span></div>
       <label class="toggle" style="margin-top:12px"><input type="checkbox" id="rwPing" ${data.restPing !== false ? 'checked' : ''}><span class="grow">Ping when rest turns red</span></label>
-      <button class="link" id="rwTest">▶ Play the ping</button>
+      <button class="link" id="rwTest">Play the ping</button>
       <p class="muted tiny">Only while the app is open on screen. Your phone's silent switch and volume apply.</p></div>
     </div>
     <div data-spane="ai" ${settingsTab === 'ai' ? '' : 'hidden'}>
-    <div class="card"><h3>✦ AI coach</h3>
+    <div class="card"><h3>AI coach</h3>
       <p class="muted small">Paste your key from console.anthropic.com (it starts sk-ant-). It stays on this phone only and is never included in backups. Each report is paid from your AI credit, usually a few cents.</p>
       ${aiKey() ? `<div class="row" style="margin-top:6px"><span class="grow">Key saved <span class="muted">(…${esc(aiKey().slice(-4))})</span></span><button class="link danger" id="aiDel">Remove</button></div>`
         : `<input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="primary big" id="aiSave" style="margin-top:10px">Save key</button>`}
@@ -3193,7 +3199,7 @@ function renderSettings() {
       <button class="primary big" id="csvGo">Export as a spreadsheet</button>
       <p class="muted tiny" style="margin-top:8px">To keep a full copy you can restore into the app, use Back up now instead.</p></div>
     <div class="card"><h3>Import past workouts</h3>
-      <p class="muted small">Paste workout history that Claude has prepared for you, or pick the file. Sessions you already have are skipped, so importing twice is safe.</p>
+      <p class="muted small">Paste workout history in the trAIn import format, or pick the file. Sessions you already have are skipped, so importing twice is safe.</p>
       <textarea id="impText" rows="3" placeholder="Paste here"></textarea>
       <div class="row" style="margin-top:10px"><button class="primary grow" id="impGo">Import</button><button class="grow outline" id="impFile">Choose file</button></div>
       <input type="file" id="file2" accept=".json,application/json,text/plain" hidden></div>
@@ -3229,7 +3235,7 @@ function renderSettings() {
     try {
       const r = importHistory(JSON.parse(text.trim()));
       save(); toast(`Imported ${r.added} session(s)${r.skipped ? `, skipped ${r.skipped} already here` : ''}`); render();
-    } catch (err) { toast("That doesn't look like workout history from Claude"); }
+    } catch (err) { toast("That doesn't look like trAIn workout history"); }
   };
   $('#impGo').onclick = () => { const t = $('#impText').value; if (t.trim()) doImport(t); };
   $('#impFile').onclick = () => $('#file2').click();
