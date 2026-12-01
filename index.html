@@ -48,6 +48,13 @@
   select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 32px; }
   button { font: inherit; border: 0; border-radius: 12px; padding: 12px 16px; cursor: pointer; background: var(--card-2); color: var(--text); }
   button.primary { background: var(--lime); color: var(--lime-ink); font-weight: 700; }
+  button.blue { background: #2f7fd6; color: #fff; font-weight: 700; }
+  .dual { position: relative; height: 44px; margin: 8px 4px 0; }
+  .dual .track { position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 3px; }
+  .dual input[type=range] { position: absolute; left: -4px; right: -4px; width: calc(100% + 8px); top: 0; height: 44px; margin: 0; padding: 0; background: none; border: 0; pointer-events: none; -webkit-appearance: none; appearance: none; }
+  .dual input[type=range]::-webkit-slider-runnable-track { background: none; height: 44px; }
+  .dual input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 30px; height: 30px; margin-top: 7px; border-radius: 50%; background: #fff; border: 3px solid #8fe07a; box-shadow: 0 1px 4px #0008; }
+  .dual input[type=range]::-moz-range-thumb { pointer-events: auto; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 3px solid #8fe07a; }
   button.soft { background: var(--lime-soft); color: var(--lime); font-weight: 700; border: 1px solid #45532f; }
   button.outline { background: transparent; border: 1px solid var(--line); }
   button.big { width: 100%; padding: 16px; font-size: 18px; }
@@ -556,7 +563,7 @@ function startingExercises(day) {
 function startSession(day) {
   data.current = {
     id: uid(), date: todayStr(), dayId: day ? day.id : null, dayName: day ? day.name : 'Freestyle',
-    notes: '', effort: null, finished: false, focus: -1, startedAt: Date.now(),
+    notes: '', effort: null, finished: false, focus: -1, startedAt: null,
     entries: day ? startingExercises(day) : []
   };
   save(); render(); window.scrollTo(0, 0);
@@ -1048,10 +1055,12 @@ function clock(ms) {
   const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
 }
+// Green rest window in minutes, set in Settings (default 2 to 3)
+function restWin() { const w = data.restWin || {}; return { a: w.a ?? 2, b: w.b ?? 3 }; }
 function restClass(s) {
   if (!s.restFrom) return 'rest idle';
-  const m = (Date.now() - s.restFrom) / 60000;
-  return 'rest ' + (m < 2 ? 'blue' : m < 3 ? 'green' : 'red');
+  const m = (Date.now() - s.restFrom) / 60000, w = restWin();
+  return 'rest ' + (m < w.a ? 'blue' : m < w.b ? 'green' : 'red');
 }
 setInterval(() => {
   const s = data.current, t = document.getElementById('tTotal'); if (!s || !t) return;
@@ -1059,6 +1068,7 @@ setInterval(() => {
   const r = document.getElementById('tRest'), box = document.getElementById('tRestBox');
   r.textContent = s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'; r.classList.toggle('long', r.textContent.length > 5); box.className = restClass(s);
 }, 1000);
+let exNoteOpen = null;   // the exercise entry whose note box is open (others show a folded note line)
 function renderLogging(s) {
   if (s.focus == null || s.focus >= s.entries.length) s.focus = -1;
   const fi = s.focus;
@@ -1092,7 +1102,8 @@ function renderLogging(s) {
       ${aim ? `<div class="lasttime aim"><span class="lime">${aim.coach ? '✦ ' : ''}Aim</span> <b>${esc(aim.text)}</b>${aim.coach ? '' : ' <span class="muted tiny">auto</span>'}</div>` : ''}
       ${formTip(en.exId) ? `<div class="lasttime tip"><span class="lime">Form</span> ${esc(formTip(en.exId))}</div>` : ''}
       ${lastNote(en.exId, s.id) ? `<div class="lasttime note"><span class="muted">📝 Last note</span> ${esc(lastNote(en.exId, s.id))}</div>` : ''}
-      <textarea id="exNote" rows="1" class="exnote" placeholder="📝 Notes on this exercise, e.g. seat 4">${esc(en.note || '')}</textarea>
+      ${exNoteOpen === en ? `<textarea id="exNote" rows="2" class="exnote" placeholder="📝 Notes on this exercise, e.g. seat 4">${esc(en.note || '')}</textarea>`
+        : `<button class="link" id="exNoteBtn" style="display:block;text-align:left;margin-top:8px;padding:4px 0;white-space:normal">📝 ${en.note ? `<span style="color:var(--text)">${esc(en.note)}</span>` : 'Add a note'}</button>`}
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
       ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="logged" data-edit="${si}">
           <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(en.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}${st.pb ? '<span class="tag pb">★ new best</span>' : ''}</span><span class="muted">✎</span></div>`; }).join('')}</div>` : ''}
@@ -1111,19 +1122,20 @@ function renderLogging(s) {
       ${draft.editIndex === null ? `<button class="outline big" id="finEx" style="margin-top:10px">${en.sets.length ? '✓&nbsp; Finish exercise' : 'Skip this exercise'}</button>` : ''}
     </div>`;
   };
-  if (!s.startedAt) s.startedAt = Date.now();
+  const since = Date.now() - (s.startedAt || Date.now());
   $('#app').innerHTML = `
-    <div class="timerbar"><div><div class="tlabel">Session</div><div class="tval${clock(Date.now() - s.startedAt).length > 5 ? ' long' : ''}" id="tTotal">${clock(Date.now() - s.startedAt)}</div></div>
+    <div class="timerbar"><div><div class="tlabel">Session</div><div class="tval${clock(since).length > 5 ? ' long' : ''}" id="tTotal">${clock(since)}</div></div>
       <div id="tRestBox" class="${restClass(s)}"><div class="tlabel">Rest</div><div class="tval" id="tRest">${s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'}</div></div></div>
     <div class="row" style="margin-top:12px"><button class="icon" id="back" aria-label="Back">‹</button>
       <div class="grow"><div class="eyebrow">${prettyDay(s.date)} · ${done} of ${s.entries.length} done</div><h2>${esc(s.dayName)}</h2></div></div>
+    ${s.startedAt ? '' : `<button class="primary big" id="startWk" style="margin-top:12px">▶&nbsp; Start workout</button>`}
     ${adds.map(a => `<div class="lasttime aim row" style="align-items:center"><div class="grow"><span class="lime">✦ Coach suggests adding</span> <b>${esc(ex(a.exId).name)}</b>${a.text ? ` · ${esc(a.text)}` : ''}</div><button class="link" data-addsug="${a.exId}">+ Add</button></div>`).join('')}
     ${s.entries.length ? `<div class="muted tiny" style="margin-top:10px">Tap an exercise to log it. Press and hold to move it.</div>` : `<div class="empty">No exercises yet.</div>`}
     <div id="exlist">${s.entries.map(row).join('')}</div>
     <button class="outline big" id="addEx" style="margin-top:4px">+ Add an exercise</button>
     <div class="card"><label class="field" for="notes" style="margin-top:0">General notes</label>
       <textarea id="notes" rows="2" placeholder="How did it feel? Any changes?">${esc(s.notes)}</textarea></div>
-    <button class="${allDone ? 'primary' : 'outline'} big" id="finish" style="margin-top:6px">🏁&nbsp; Finish session</button>
+    <button class="blue big" id="finish" style="margin-top:6px">🏁&nbsp; Finish session</button>
     ${allDone || !s.entries.length ? '' : `<div class="muted tiny center" style="margin-top:6px">${s.entries.length - done} exercise${s.entries.length - done === 1 ? '' : 's'} not finished yet</div>`}
     <div class="center" style="margin:8px 0 20px"><button class="link danger" id="discard">Delete this session</button></div>`;
 
@@ -1149,6 +1161,7 @@ function renderLogging(s) {
   $$('[data-addsug]').forEach(b => b.onclick = () => { const a = adds.find(x => x.exId === b.dataset.addsug); s.entries.push({ exId: a.exId, sets: [], coachAim: a.text }); openAt(s.entries.length - 1); });
   $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [] }); openAt(s.entries.length - 1); });
   $('#finish').onclick = () => openFinish(s);
+  if ($('#startWk')) $('#startWk').onclick = () => { s.startedAt = Date.now(); rerender(); toast('Workout started'); };
   $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
   $('#discard').onclick = async () => { if (await ask('Delete this whole session? Nothing from it will be saved.', 'Delete session')) { data.current = null; draft = null; rerender(); } };
   if (!e) return;
@@ -1159,7 +1172,8 @@ function renderLogging(s) {
     s.focus = -1; rerender(); toast(next < 0 ? 'All exercises done 💪' : `${x.name} done ✓`);
     if (next < 0) { const f = $('#finish'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   };
-  $('#exNote').oninput = ev => { if (ev.target.value.trim()) e.note = ev.target.value; else delete e.note; save(); };
+  if ($('#exNoteBtn')) $('#exNoteBtn').onclick = () => { exNoteOpen = e; render(); const t = $('#exNote'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } };
+  if ($('#exNote')) $('#exNote').oninput = ev => { if (ev.target.value.trim()) e.note = ev.target.value; else delete e.note; save(); };
   $('#rmEx').onclick = async () => { if (e.sets.length && !(await ask(`${x.name} has logged sets. Remove it anyway?`, 'Remove'))) return; s.entries.splice(fi, 1); s.focus = -1; draft = null; rerender(); toast('Exercise removed'); };
   const swap = !e.swappedFrom && lastSwapFor(e.exId, s.id);
   if ($('#reswap')) $('#reswap').onclick = () => { s.entries[fi] = { exId: swap.exId, target: e.target, swappedFrom: e.exId, sets: [] }; draft = null; rerender(); };
@@ -1182,6 +1196,7 @@ function renderLogging(s) {
         if (b) working(e.sets).forEach(o => { if (+o.w > b.w || (+o.w === b.w && +o.r > b.r)) b = { w: +o.w, r: +o.r }; });
         if (beats(st, b)) st.pb = true;
       }
+      if (!s.startedAt) s.startedAt = Date.now();   // logged without tapping Start: start the clock now
       e.sets.push(st); s.restFrom = Date.now(); s.restEx = fi; const sg = suggestion(s, e); draft = { fi, w: draft.warm ? draft.w : sg.w, r: draft.warm ? draft.r : sg.r, warm: false, rir: '', editIndex: null }; if (st.pb) { toast(`🎉 New best! ${setText(e.exId, st)}`, 3000); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (er) {} } else toast(st.warm ? 'Warm-up logged' : 'Set logged'); }
     rerender();
   };
@@ -2805,11 +2820,30 @@ function importHistory(d) {
 }
 
 // ---------- Settings ----------
+function wireRestWin() {
+  const a = $('#rwA'), b = $('#rwB'), w = restWin(); if (!a) return;
+  a.value = w.a; b.value = w.b;
+  const pct = v => (v - 0.5) / 5.5 * 100, mm = v => clock(v * 60000);
+  const show = () => {
+    const x = +a.value, y = +b.value;
+    $('#rwTrack').style.background = `linear-gradient(90deg, #7cc4ff 0 ${pct(x)}%, #8fe07a ${pct(x)}% ${pct(y)}%, #ff8a7a ${pct(y)}% 100%)`;
+    $('#rwText').innerHTML = `<span style="color:#7cc4ff">Blue</span> under ${mm(x)} · <span style="color:#8fe07a">Green</span> ${mm(x)} to ${mm(y)} · <span style="color:#ff8a7a">Red</span> over ${mm(y)}`;
+  };
+  const upd = which => () => {
+    if (+a.value > +b.value - 0.25) { if (which === 'a') a.value = +b.value - 0.25; else b.value = +a.value + 0.25; }
+    data.restWin = { a: +a.value, b: +b.value }; save(); show();
+  };
+  a.oninput = upd('a'); b.oninput = upd('b'); show();
+}
 function renderSettings() {
   $('#app').innerHTML = `<h1 style="margin-top:16px">Settings</h1>
     <div class="card"><h3>Units</h3>
       <select id="unit" style="margin-top:10px"><option value="kg">Kilograms (kg)</option><option value="lb">Pounds (lb)</option></select>
       <p class="muted small">This only changes the label. It doesn't convert numbers you've already logged.</p></div>
+    <div class="card"><h3>Rest timer</h3>
+      <p class="muted small" id="rwText"></p>
+      <div class="dual"><div class="track" id="rwTrack"></div><input type="range" id="rwA" min="0.5" max="6" step="0.25" aria-label="Green starts"><input type="range" id="rwB" min="0.5" max="6" step="0.25" aria-label="Green ends"></div>
+      <div class="row muted tiny"><span class="grow">0:30</span><span>6:00</span></div></div>
     <div class="card"><h3>✦ AI coach</h3>
       <p class="muted small">Paste your key from console.anthropic.com (it starts sk-ant-). It stays on this phone only and is never included in backups. Each report is paid from your AI credit, usually a few cents.</p>
       ${aiKey() ? `<div class="row" style="margin-top:6px"><span class="grow">Key saved <span class="muted">(…${esc(aiKey().slice(-4))})</span></span><button class="link danger" id="aiDel">Remove</button></div>`
@@ -2838,7 +2872,7 @@ function renderSettings() {
       <p class="muted tiny" style="margin-top:8px">To restore, tap Restore backup and pick the file from iCloud Drive. This also moves your workouts to a new phone.</p>
       <input type="file" id="file" accept=".json,application/json" hidden></div>
     <p class="muted center">${finishedSessions().length} session(s) saved</p>`;
-  $('#unit').value = data.unit;
+  $('#unit').value = data.unit; wireRestWin();
   if ($('#aiSave')) $('#aiSave').onclick = () => { const k = $('#aiKey').value.trim(); if (!/^sk-ant-/.test(k)) return toast('That doesn’t look like a key. It should start sk-ant-'); try { localStorage.setItem(AI_KEY, k); } catch (e) {} toast('Key saved'); render(); };
   const setAuto = (k, v) => { data.aiAuto = data.aiAuto || {}; data.aiAuto[k] = v; save(); toast(v ? 'Turned on' : 'Turned off'); };
   $('#autoSess').onchange = e => setAuto('session', e.target.checked);
