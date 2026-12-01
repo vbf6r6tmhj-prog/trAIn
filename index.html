@@ -32,7 +32,7 @@
   h1 { font-size: 34px; line-height: 1.1; margin: 6px 0 4px; letter-spacing: -.02em; }
   h1 .dot { color: var(--lime); }
   h2 { font-size: 24px; margin: 4px 0; letter-spacing: -.01em; }
-  h3 { font-size: 18px; margin: 0; }
+  h3 { font-size: 16px; margin: 0; }
   .muted { color: var(--muted); }
   .small { font-size: 14px; }
   .tiny { font-size: 12px; }
@@ -59,7 +59,7 @@
   .dual input[type=range]::-moz-range-thumb { pointer-events: auto; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 3px solid #8fe07a; }
   button.soft { background: var(--lime-soft); color: var(--lime); font-weight: 700; border: 1px solid #45532f; }
   button.outline { background: transparent; border: 1px solid var(--line); }
-  button.big { width: 100%; padding: 16px; font-size: 18px; }
+  button.big { width: 100%; padding: 16px; font-size: 16px; }
   button.link { background: none; color: var(--lime); padding: 6px 0; }
   button.icon { background: none; color: var(--muted); padding: 6px 10px; font-size: 20px; }
   button.danger { color: var(--danger); }
@@ -76,7 +76,7 @@
   .bars span.on { background: var(--lime); }
   /* Session cards */
   .exlist { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 12px 0 14px; padding: 0; list-style: none; }
-  .exlist li { position: relative; padding-left: 14px; font-size: 15px; }
+  .exlist li { position: relative; padding-left: 14px; font-size: 16px; }
   .exlist li::before { content: ''; position: absolute; left: 0; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
   .lastbox { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
   .resume { display: flex; align-items: center; gap: 12px; background: var(--lime-soft); border: 1px solid #4b5a37; border-radius: 14px; padding: 16px; margin: 14px 0; cursor: pointer; }
@@ -89,7 +89,7 @@
   /* Logging */
   .strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
   .strip::-webkit-scrollbar { display: none; }
-  .lasttime { background: var(--field); border-radius: 12px; padding: 8px 12px; margin-top: 10px; font-size: 15px; }
+  .lasttime { background: var(--field); border-radius: 12px; padding: 8px 12px; margin-top: 10px; font-size: 16px; }
   .lasttime.note { margin-top: 8px; }
   .lasttime.aim { margin-top: 8px; box-shadow: inset 3px 0 0 var(--lime); }
   .lasttime.aim .lime { color: var(--lime); font-weight: 600; }
@@ -98,16 +98,16 @@
   .logged { color: var(--lime); }
   .logged .n { color: #9fb36c; }
   .timerbar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; margin: 0 -16px; padding: max(8px, env(safe-area-inset-top)) 16px 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
-  .timerbar > div { border-radius: 14px; padding: 8px 14px; background: var(--field); }
-  .timerbar .tlabel { font-size: 15px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--lime); }
-  .timerbar .tval.long { font-size: 34px; line-height: 61px; }
-  .timerbar .tval { white-space: nowrap; font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .timerbar > div { border-radius: 14px; padding: 6px 12px; background: var(--field); }
+  .timerbar .tlabel { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--lime); }
+  .timerbar .tval.long { font-size: 28px; line-height: 44px; }
+  .timerbar .tval { white-space: nowrap; font-size: 38px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
   .timerbar .rest.idle .tval { color: var(--muted); }
   .timerbar .rest.blue { background: #16324a; } .timerbar .rest.blue .tval { color: #7cc4ff; }
   .timerbar .rest.green { background: #1f3a1c; } .timerbar .rest.green .tval { color: #8fe07a; }
   .timerbar .rest.red { background: #45201c; } .timerbar .rest.red .tval { color: #ff8a7a; }
   .excard.fin { background: #1c2219; border-color: #3a4a2a; padding: 12px 16px; }
-  .finrec { color: var(--lime); font-size: 15px; margin-top: 2px; }
+  .finrec { color: var(--lime); font-size: 16px; margin-top: 2px; }
   .hero { text-align: center; padding: 8px 0 4px; }
   .hero .big { font-size: 46px; font-weight: 800; letter-spacing: -1px; color: var(--lime); line-height: 1.1; }
   .statgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
@@ -115,12 +115,12 @@
   .statgrid b { display: block; font-size: 20px; }
   .pop { animation: pop .5s ease-out; }
   @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
-  .tag { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 8px; background: var(--card-2); color: var(--muted); margin-left: 6px; vertical-align: middle; }
+  .tag { display: inline-block; font-size: 12px; padding: 2px 7px; border-radius: 8px; background: var(--card-2); color: var(--muted); margin-left: 6px; vertical-align: middle; }
   .stepper { display: grid; grid-template-columns: 38px minmax(0,1fr) 38px; align-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 14px; height: 76px; }
   .stepper button { background: none; font-size: 28px; color: var(--text); padding: 0; height: 100%; }
   .stepper input { border: 0; background: none; text-align: center; font-size: 28px; min-width: 0; font-weight: 700; padding: 0; }
-  .field-label { font-size: 15px; color: var(--text); margin: 0 0 8px; }
-  .field-label span { color: var(--muted); font-size: 13px; }
+  .field-label { font-size: 16px; color: var(--text); margin: 0 0 8px; }
+  .field-label span { color: var(--muted); font-size: 12px; }
   .toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; cursor: pointer; }
   .toggle i { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); display: inline-block; }
   .toggle.on i { background: var(--lime); border-color: var(--lime); }
@@ -128,12 +128,12 @@
   .navrow { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-top: 16px; color: var(--lime); cursor: pointer; }
   /* Nav */
   nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-around; background: #171b17; border-top: 1px solid var(--line); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); z-index: 5; }
-  nav button { flex: 1; max-width: 96px; min-width: 0; background: none; color: var(--muted); padding: 8px 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; }
+  nav button { flex: 1; max-width: 96px; min-width: 0; background: none; color: var(--muted); padding: 8px 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; }
   nav button svg { width: 22px; height: 22px; }
   nav button.on { color: var(--lime); background: var(--lime-soft); }
   .chart { width: 100%; height: auto; display: block; margin-top: 10px; overflow: visible; }
   .chart .grid { stroke: var(--line); stroke-width: 1; }
-  .chart .axis { fill: var(--muted); font-size: 11px; }
+  .chart .axis { fill: var(--muted); font-size: 12px; }
   .chart .lab { fill: var(--text); font-size: 12px; font-weight: 700; }
   .chart .line { fill: none; stroke: var(--lime); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .chart .dot { fill: var(--lime); stroke: var(--card); stroke-width: 2; }
@@ -143,7 +143,7 @@
   .chart .fill { fill: var(--lime); opacity: .12; }
   .chart .base { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
   .area { cursor: pointer; }
-  .headline { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .headline { font-size: 24px; font-weight: 700; margin-top: 4px; }
   .up { color: var(--lime); }
   .down { color: var(--danger); }
   .more { color: var(--lime); font-size: 14px; margin-top: 10px; }
@@ -152,27 +152,27 @@
   .pcard { position: relative; overflow: hidden; }
   .pcard > .pinner { position: relative; z-index: 1; transition: transform .2s; touch-action: pan-y; }
   .pcard > .pinner.dragging { transition: none; }
-  .pcard > .swipe-x { top: 14px; bottom: 14px; border-radius: 0 16px 16px 0; width: 96px; font-size: 15px; }
-  .pcard > .swipe-m { position: absolute; top: 14px; bottom: 14px; right: 96px; width: 96px; border: 0; border-radius: 16px 0 0 16px; background: #2f7fd6; color: #fff; font-size: 15px; font-weight: 700; }
+  .pcard > .swipe-x { top: 14px; bottom: 14px; border-radius: 0 16px 16px 0; width: 96px; font-size: 16px; }
+  .pcard > .swipe-m { position: absolute; top: 14px; bottom: 14px; right: 96px; width: 96px; border: 0; border-radius: 16px 0 0 16px; background: #2f7fd6; color: #fff; font-size: 16px; font-weight: 700; }
   .ptabs { display: flex; gap: 6px; margin: 12px 0 2px; overflow-x: auto; scrollbar-width: none; }
   .ptabs::-webkit-scrollbar { display: none; }
   .ptabs .chip { flex: none; }
   .cardtick select { width: auto; padding: 6px 28px 6px 10px; font-size: 14px; flex: none; }
-  .cardtick { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; cursor: pointer; }
+  .cardtick { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 16px; cursor: pointer; }
   .cardtick input { width: 22px; height: 22px; accent-color: var(--lime); flex: none; margin: 0; }
   .hswipe { position: relative; overflow: hidden; }
   .hswipe > .pinner { position: relative; z-index: 1; transition: transform .2s; touch-action: pan-y; }
   .hswipe > .pinner.dragging { transition: none; }
-  .hswipe > .swipe-x { top: 14px; bottom: 14px; width: 96px; font-size: 15px; }
+  .hswipe > .swipe-x { top: 8px; bottom: 8px; width: 96px; font-size: 16px; }
   .sswipe { position: relative; overflow: hidden; }
   .sswipe > .pinner { position: relative; z-index: 1; background: #1f251c; transition: transform .2s; touch-action: pan-y; }
   .sswipe > .pinner.dragging { transition: none; }
-  .sswipe > .swipe-x { top: 2px; bottom: 2px; width: 88px; font-size: 15px; border-radius: 0 12px 12px 0; }
+  .sswipe > .swipe-x { top: 2px; bottom: 2px; width: 88px; font-size: 16px; border-radius: 0 12px 12px 0; }
   .swipe-x.left { left: 0; right: auto; border-radius: 16px 0 0 16px; }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--muted); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-  .cmprow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
-  .chg { min-width: 74px; text-align: right; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .cmprow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
+  .chg { min-width: 74px; text-align: right; font-size: 12px; font-weight: 700; color: var(--muted); }
   .chg.up, span.up { color: var(--lime); } .chg.down, span.down { color: var(--danger); }
   .exrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .spark { width: 70px; height: 24px; flex: none; }
@@ -188,14 +188,14 @@
   .ai-wait .pulse { width: 12px; height: 12px; border-radius: 50%; background: var(--lime); flex: none; animation: aipulse 1.2s ease-in-out infinite; }
   @keyframes aipulse { 50% { opacity: .25; } }
   .score { font-size: 34px; font-weight: 800; color: var(--lime); line-height: 1; }
-  .score span { font-size: 15px; color: var(--muted); font-weight: 600; }
+  .score span { font-size: 16px; color: var(--muted); font-weight: 600; }
   .md { margin-top: 6px; line-height: 1.5; }
   .md h4 { margin: 16px 0 4px; font-size: 16px; }
   .md p { margin: 6px 0; }
   .md ul { margin: 4px 0; padding-left: 20px; }
   .md li { margin: 3px 0; }
   .mdtable { overflow-x: auto; margin: 8px 0; }
-  .mdtable table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  .mdtable table { border-collapse: collapse; font-size: 12px; width: 100%; }
   .mdtable th, .mdtable td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
   .mdtable th { color: var(--muted); font-weight: 600; }
   .chat { display: flex; flex-direction: column; gap: 10px; margin: 16px 0 12px; }
@@ -207,7 +207,7 @@
   .bubble.err { border-color: var(--danger); color: var(--danger); }
   .starters { display: flex; flex-wrap: wrap; gap: 8px; }
   .chat-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 12px; }
-  .chat-acts .chip { font-size: 13px; padding: 6px 11px; color: var(--muted); }
+  .chat-acts .chip { font-size: 12px; padding: 6px 11px; color: var(--muted); }
   .starters .chip { white-space: normal; text-align: left; }
   .chatbox { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 12px; }
   .chatbox textarea { flex: 1; min-width: 0; resize: none; }
@@ -218,14 +218,14 @@
   .sesscard { display: flex; align-items: center; gap: 12px; cursor: pointer; padding: 11px 16px; margin: 8px 0; }
   .sesscard h2 { margin: 0; font-size: 20px; }
   .dayicon { flex: none; width: 32px; height: 38px; display: block; }
-  .bestrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 15px; }
+  .bestrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 16px; }
   .bestrow .lime { color: var(--lime); }
   .tag.pb { color: var(--lime); border-color: var(--lime); }
   .exnote { margin-top: 10px; font-size: 16px; min-height: 0; padding: 8px 12px; }
   body.setup nav { display: none; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .tpl { cursor: pointer; }
-  .dayname { font-weight: 700; font-size: 18px; margin-bottom: 6px; }
+  .dayname { font-weight: 700; font-size: 16px; margin-bottom: 6px; }
   .suex { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .suex .icon { width: 32px; height: 32px; font-size: 14px; }
   .planrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -238,8 +238,8 @@
   .exnum { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-size: 14px; color: var(--muted); flex: none; }
   .exnum.part { border-color: var(--lime); color: var(--lime); }
   .exnum.done { background: var(--lime); border-color: var(--lime); color: var(--lime-ink); font-weight: 700; }
-  .exname { font-weight: 700; font-size: 17px; }
-  .chev { font-size: 18px; }
+  .exname { font-weight: 700; font-size: 16px; }
+  .chev { font-size: 16px; }
   .expeek { margin: 8px 0 0 42px; font-size: 14px; line-height: 1.5; cursor: pointer; }
   .expeek .lime, .lasttime .lime { color: var(--lime); }
   .pcard { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -248,11 +248,12 @@
   .pday.dragging > .card { box-shadow: 0 16px 40px rgba(0,0,0,.55); border-color: var(--lime); }
   .plan-ex.dragging { background: var(--card); box-shadow: 0 10px 30px rgba(0,0,0,.5); border-radius: 10px; }
   .sfold { padding-top: 12px; padding-bottom: 12px; }
-  .sfold > h3 { display: flex; align-items: center; cursor: pointer; margin: 0; font-size: 15px; font-weight: 600; }
+  .exinline { margin: 6px 0 12px; padding: 10px 0 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: default; }
+  .sfold > h3 { display: flex; align-items: center; cursor: pointer; margin: 0; font-size: 16px; font-weight: 600; }
   .sfold .chev { transition: transform .2s; } .sfold.open .chev { transform: rotate(90deg); }
   .sfold > .sbody { display: none; margin-top: 8px; }
-  .sfold .sbody { font-size: 14px; } .sfold .sbody .small, .sfold .sbody label.field { font-size: 13px; } .sfold .sbody .tiny { font-size: 12px; }
-  .sfold .sbody button.big { font-size: 15px; padding-top: 11px; padding-bottom: 11px; } .sfold.open > .sbody { display: block; }
+  .sfold .sbody { font-size: 14px; } .sfold .sbody .small, .sfold .sbody label.field { font-size: 12px; } .sfold .sbody .tiny { font-size: 12px; }
+  .sfold .sbody button.big { font-size: 16px; padding-top: 11px; padding-bottom: 11px; } .sfold.open > .sbody { display: block; }
   #prGoals, #prNotes { resize: none; overflow: hidden; min-height: 48px; }
   .pcard.dragging { position: relative; z-index: 20; transition: none; }
   .pcard.dragging > .card { box-shadow: 0 16px 40px rgba(0,0,0,.55); border-color: var(--lime); transform: scale(1.02); }
@@ -275,7 +276,7 @@
   .hweek .chev { transition: transform .2s; } .hweek.open .chev { transform: rotate(90deg); }
   .hsess { padding: 12px 14px; margin: 8px 0; }
   .hsess .row { gap: 8px; }
-  .hsess .hscore { font-weight: 700; color: var(--lime); font-size: 15px; }
+  .hsess .hscore { font-weight: 700; color: var(--lime); font-size: 16px; }
   .hsess .hopen { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
   .pe-head { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; margin: 0 -16px; padding: max(10px, env(safe-area-inset-top)) 16px 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
   .pe-ex { padding: 12px 14px; margin: 10px 0; }
@@ -284,7 +285,7 @@
   .pe-set select { padding: 8px 18px 8px 6px; font-size: 14px; background-position: calc(100% - 10px) 50%, calc(100% - 5px) 50%; }
   .pe-date { width: auto; min-width: 0; max-width: 60%; -webkit-appearance: none; appearance: none; padding: 8px 10px; }
   button.mini { padding: 4px; background: none; color: var(--muted); font-size: 20px; line-height: 1; }
-  .hist-sets li { padding: 4px 0; font-size: 15px; }
+  .hist-sets li { padding: 4px 0; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -1046,7 +1047,6 @@ function renderGym() {
     ${data.current ? `<div class="swipe"><button class="swipe-x" id="resumeDel" aria-label="Delete session">✕</button><div class="resume" id="resume"><span class="pulse"></span><div class="grow"><b>Continue ${esc(data.current.dayName)}</b>
       <div class="muted small">${prettyDate(data.current.date)} · ${workingCount(data.current)} sets logged</div></div><span style="color:var(--lime)">Resume ›</span></div></div>` : ''}
     <div class="row" style="margin-top:22px"><h2 class="grow">Your sessions</h2><span class="muted small">${plan.days.length} days</span></div>
-    <div class="muted tiny">Tap a session to start it. The next one is on top. Press and hold one to move it.</div>
     <div id="gcards">${days.map((d, i) => {
       const last = finishedSessions().find(s => s.dayId === d.id);
       const isSug = i === 0 && sug;
@@ -1220,7 +1220,7 @@ function renderLogging(s) {
       <div class="grow"><div class="eyebrow">${prettyDay(s.date)} · ${done} of ${s.entries.length} done</div><h2>${esc(s.dayName)}</h2></div></div>
     ${s.startedAt ? '' : `<button class="primary big" id="startWk" style="margin-top:12px">▶&nbsp; Start workout</button>`}
     ${adds.map(a => `<div class="lasttime aim row" style="align-items:center"><div class="grow"><span class="lime">✦ Coach suggests adding</span> <b>${esc(ex(a.exId).name)}</b>${a.text ? ` · ${esc(a.text)}` : ''}</div><button class="link" data-addsug="${a.exId}">+ Add</button></div>`).join('')}
-    ${s.entries.length ? `<div class="muted tiny" style="margin-top:10px">Tap an exercise to log it. Press and hold to move it.</div>` : `<div class="empty">No exercises yet.</div>`}
+    ${s.entries.length ? '' : `<div class="empty">No exercises yet.</div>`}
     <div id="exlist">${s.entries.map(row).join('')}</div>
     <button class="outline big" id="addEx" style="margin-top:4px">+ Add an exercise</button>
     <div class="card"><label class="field" for="notes" style="margin-top:0">General notes</label>
@@ -1859,6 +1859,7 @@ function chatFit(t) {
   const card = /\b(track|tracking|chart|graph|trend|monitor|keep an eye on)\b|\b(e1rm|estimated (one|1)[- ]rep max|weekly volume|volume per)\b/.test(t);
   return { plan, card };
 }
+let repOpen = null;   // report opened in place on Coach > Reports
 function renderCoach() {
   data.chat = data.chat || [];
   const msgs = data.chat, reps = allReports(), chats = data.chats || [];
@@ -1873,8 +1874,10 @@ function renderCoach() {
   let body = '';
   if (coachView === 'reports') {
     body = reps.length ? reps.map((r, i) => { const { score, body: b } = splitScore(r.r.text); const gist = (b.split('\n').find(l => l.trim() && !/^#/.test(l)) || '').replace(/\*\*/g, '');
-      return `<div class="card" data-rep="${i}" style="cursor:pointer"><div class="row"><div class="grow"><div class="eyebrow ${r.kind === 'Weekly review' ? 'lime' : ''}">${r.kind}</div><h3>${esc(r.title)}</h3></div>${score !== null ? `<div class="score" style="font-size:26px">${score}<span>/10</span></div>` : ''}</div>
-        <div class="muted small" style="margin-top:6px">${esc(gist.slice(0, 160))}</div></div>`; }).join('')
+      const open = repOpen === i;
+      return `<div class="card hsess"><div class="row" data-rep="${i}" style="cursor:pointer"><div class="grow"><div class="eyebrow ${r.kind === 'Weekly review' ? 'lime' : ''}">${r.kind}</div><b>${esc(r.title)}</b></div>${score !== null ? `<span class="hscore">${score}/10</span>` : ''}<span class="muted chev">${open ? '⌃' : '⌄'}</span></div>
+        ${open ? `<div class="hopen">${partsHtml(r.r.text)}<div class="md">${md(b)}</div><button class="outline big" data-askrep="${i}" style="margin-top:10px">Ask the coach about this</button></div>`
+          : `<div class="muted small" style="margin-top:6px">${esc(gist.slice(0, 120))}</div>`}</div>`; }).join('')
       : `<div class="empty">No reports yet. They appear here after each session and every Sunday afternoon.</div>`;
   } else if (coachView === 'chats') {
     body = chats.length ? chats.map((c, i) => `<div class="card" data-chat="${i}" style="cursor:pointer"><div class="eyebrow">${prettyDay(c.at.slice(0, 10))} · ${c.messages.filter(m => m.role === 'user').length} question(s)</div><h3 style="margin-top:4px">${esc(c.title)}</h3></div>`).join('')
@@ -1897,7 +1900,8 @@ function renderCoach() {
     ${!aiKey() ? `<div class="card"><p>Add your AI key in <b>Settings</b> to use the coach.</p></div>` : ''}
     ${seg}${body}`;
   $$('[data-cv]').forEach(b => b.onclick = () => { coachView = b.dataset.cv; render(); window.scrollTo(0, 0); });
-  $$('[data-rep]').forEach(c => c.onclick = () => openReport(reps[+c.dataset.rep]));
+  $$('[data-rep]').forEach(c => c.onclick = () => { const i = +c.dataset.rep; repOpen = repOpen === i ? null : i; render(); });
+  $$('[data-askrep]').forEach(b => b.onclick = () => askAbout(reps[+b.dataset.askrep]));
   $$('[data-chat]').forEach(c => c.onclick = () => {
     if (chatBusy) return;
     const old = chats.splice(+c.dataset.chat, 1)[0];
@@ -1954,7 +1958,7 @@ function askText(title, value = '', yes = 'Save') {
 function ask(msg, yes = 'Yes', danger = true) {
   return new Promise(res => {
     const done = v => { closeSheet(); res(v); };
-    sheet(`<p style="font-size:17px;margin:4px 0 16px">${esc(msg)}</p>
+    sheet(`<p style="font-size:16px;margin:4px 0 16px">${esc(msg)}</p>
       <button class="${danger ? 'primary big dangerbtn' : 'primary big'}" data-yes>${esc(yes)}</button>
       <button class="outline big" data-no style="margin-top:8px">Cancel</button>`, el => {
       $('[data-yes]', el).onclick = () => done(true);
@@ -2240,7 +2244,7 @@ function renderProgress() {
           <div class="center"><div class="big-num" style="font-size:28px">${lastSets}</div><div class="muted tiny">sets, week of ${prettyDate(lastFull)}</div></div></div>
         ${indexChart(weeks.slice(0, weeks.indexOf(lastFull) + 1), st.index.slice(0, weeks.indexOf(lastFull) + 1))}
         <div class="muted small" style="margin-top:6px">${mains.length > 1 ? 'Main lifts' : 'Main lift'}:${mains.map(m => { const best = m.h.reduce((b, q) => (+q.top.w > +b.top.w || (+q.top.w === +b.top.w && +q.top.r > +b.top.r)) ? q : b); return `<div class="mainlift"><b style="color:var(--text)">${esc(ex(m.id).name)}</b> · best ${fmtKg(+best.top.w)} × ${best.top.r} on ${prettyDate(best.date)}</div>`; }).join('')}</div>
-        ${openArea === a.name ? `<hr><div class="eyebrow" style="margin-bottom:6px">Each exercise · tap for its chart</div>
+        ${openArea === a.name ? `<hr><div class="eyebrow" style="margin-bottom:6px">Each exercise · tap to see its chart</div>
           ${st.hist.sort((x, y) => y.h.length - x.h.length).map(x => { const f = x.h[0], l = x.h[x.h.length - 1], pct = x.h.length > 1 ? Math.round((l.e / f.e - 1) * 100) : null;
             const pv = x.h.length > 1 ? x.h[x.h.length - 2] : null, c = changeSets(l.sets, pv && pv.sets);
             return `<div class="exrow" data-ex="${x.id}"><div class="grow">${esc(ex(x.id).name)}<div class="muted tiny">latest ${fmtKg(+l.top.w)} × ${l.top.r} · <span class="${c.c}">${pv ? c.t + ' vs last' : 'first time'}</span></div></div>
@@ -2251,7 +2255,6 @@ function renderProgress() {
     <h1 style="margin-top:16px">Progress<span class="dot">.</span></h1>
     <div class="muted">${weeks.length} week${weeks.length === 1 ? '' : 's'} of training · ${sessions.length} sessions</div>
     <div class="ptabs">${PROG_TABS.map(([id, name]) => `<button class="chip ${id === progTabSel ? 'on' : ''}" data-ptab="${id}">${esc(name)}</button>`).join('')}</div>
-    <div class="muted tiny" style="margin-top:6px">Press and hold a card to reorder it. Swipe a card left to move it to another tab or remove it.</div>
     ${since && progTabSel === 'parts' ? `<div class="muted tiny" style="margin-top:2px">Body part graphs start from ${prettyDate(since)}, when you started "${esc(activePlan().name)}".</div>` : ''}
     <div id="pcards">${shown.map(([k, h]) => `<div class="pcard" data-pk="${k}"><button class="swipe-m" data-move="${k}">Move</button><button class="swipe-x" data-hide="${k}" aria-label="Remove card">Remove</button><div class="pinner">${h}</div></div>`).join('')}</div>
     ${shown.length ? '' : `<div class="empty">No cards on this tab yet. Swipe a card left on another tab and tap Move, or use the button below.</div>`}
@@ -2270,10 +2273,10 @@ function renderProgress() {
   if ($('#wkTarget')) $('#wkTarget').onclick = openWeekTarget;
   $$('#sessCard [data-week]').forEach(r => r.onclick = () => { histWeek = histJump = r.dataset.week; tab = 'history'; window.scrollTo(0, 0); render(); });
   $$('[data-cmp]').forEach(b => b.onclick = ev => { ev.stopPropagation(); cmpType = b.dataset.cmp; render(); });
-  $$('[data-cmpex], [data-bestex]').forEach(r => r.onclick = ev => { ev.stopPropagation(); progEx = r.dataset.cmpex || r.dataset.bestex; openExerciseChart(); });
+  $$('[data-cmpex], [data-bestex]').forEach(r => r.onclick = ev => { ev.stopPropagation(); toggleExerciseChart(r, r.dataset.cmpex || r.dataset.bestex); });
   $$('.area').forEach(c => c.onclick = ev => {
     const r = ev.target.closest('[data-ex]');
-    if (r) { progEx = r.dataset.ex; return openExerciseChart(); }
+    if (r) return toggleExerciseChart(r, r.dataset.ex);
     openArea = openArea === c.dataset.area ? null : c.dataset.area; render();
   });
 }
@@ -2527,11 +2530,19 @@ function compareCardHtml(sessions) {
       <div><b>${n1}</b><span class="muted tiny">sets (was ${n0})</span></div><div><b>${now.effort || '–'}</b><span class="muted tiny">effort${was.effort ? ` (was ${was.effort})` : ''}</span></div></div>
     <div style="margin-top:10px">${rows}</div></div>`;
 }
-function openExerciseChart() {
+// Opens an exercise's chart in place, just under the row that was tapped (tap again to close)
+function toggleExerciseChart(row, id) {
+  const was = row.nextElementSibling && row.nextElementSibling.classList.contains('exinline');
+  $$('.exinline').forEach(x => x.remove()); $$('.exopen').forEach(x => x.classList.remove('exopen'));
+  if (was) return;
+  const host = document.createElement('div'); host.className = 'exinline'; host.onclick = ev => ev.stopPropagation();
+  row.after(host); row.classList.add('exopen'); progEx = id; openExerciseChart(host);
+}
+function openExerciseChart(host) {
   const draw = () => {
     const pts = exHistory(progEx, finishedSessions()).map(p => ({ ...p, v: progMetric === 'top' ? +p.top.w : p.e }));
     $('#exsheet').innerHTML = `
-      <div class="row"><h2 class="grow">${esc(ex(progEx).name)}</h2><button class="icon" data-x>✕</button></div>
+      ${host ? '' : `<div class="row"><h2 class="grow">${esc(ex(progEx).name)}</h2><button class="icon" data-x>✕</button></div>`}
       <div class="row" style="margin-top:6px">
         <button class="chip ${progMetric === 'top' ? 'on' : ''}" data-metric="top">Top weight</button>
         <button class="chip ${progMetric === 'e1rm' ? 'on' : ''}" data-metric="e1rm">Estimated 1-rep max</button></div>
@@ -2542,7 +2553,7 @@ function openExerciseChart() {
           const c = changeSets(p.sets, i ? pts[i - 1].sets : null);
           return `<div class="cmprow"><span class="grow">${prettyDate(p.date)}${pb ? ' <span class="lime">★</span>' : ''}<div class="muted tiny">${esc(setsText(progEx, p.sets))}</div></span><span class="chg ${c.c}">${i ? c.t : 'first'}</span></div>`; });
         return rows.reverse().join(''); })()}`;
-    $('[data-x]', $('#exsheet')).onclick = closeSheet;
+    if ($('[data-x]', $('#exsheet'))) $('[data-x]', $('#exsheet')).onclick = closeSheet;
     $$('[data-metric]', $('#exsheet')).forEach(b => b.onclick = () => { progMetric = b.dataset.metric; draw(); });
     $$('[data-pt]', $('#exsheet')).forEach(c => c.onclick = () => {
       const p = pts[+c.dataset.pt];
@@ -2550,7 +2561,8 @@ function openExerciseChart() {
       $('#ptip').innerHTML = `<b style="color:var(--text)">${prettyDay(p.date)}</b> · ${esc(setsText(progEx, p.sets))}${progMetric === 'e1rm' ? ` · est. 1RM ${fmtKg(p.v)}` : ''}`;
     });
   };
-  sheet('<div id="exsheet"></div>'); draw();
+  if (host) host.innerHTML = '<div id="exsheet"></div>'; else sheet('<div id="exsheet"></div>');
+  draw();
 }
 
 // Area strength index over weeks (100 = starting point)
@@ -2852,7 +2864,7 @@ function renderHistory() {
   if (!histWeeksOpen) histWeeksOpen = new Set([weeks[0]]);
   const fmt = n => Math.round(n).toLocaleString('en-GB');
   const sessRow = s => { const open = histOpen.has(s.id), sc = s.ai ? splitScore(s.ai.text).score : null;
-    return `<div class="hswipe"><button class="swipe-x left" data-hdel="${s.id}" aria-label="Delete session">Delete</button><div class="pinner">
+    return `<div class="hswipe"><button class="swipe-x" data-hdel="${s.id}" aria-label="Delete session">Delete</button><div class="pinner">
     <div class="card hsess"><div class="row" data-hs="${s.id}" style="cursor:pointer">${dayIcon(activePlan().days.find(d => d.id === s.dayId) || { items: s.entries.map(e => ({ exId: e.exId, sets: working(e.sets).length })) })}
       <div class="grow"><b>${esc(s.dayName)}</b><div class="muted small">${prettyDay(s.date)} · ${workingCount(s)} sets${liftVol(s) ? ' · ' + fmt(liftVol(s)) + data.unit : ''}</div></div>
       ${sc !== null ? `<span class="hscore">${sc}/10</span>` : ''}<span class="muted chev">${open ? '⌃' : '⌄'}</span></div>
@@ -2861,12 +2873,11 @@ function renderHistory() {
         ${s.notes ? `<div class="muted small" style="margin-top:6px">${esc(s.notes)}</div>` : ''}
         <div class="row" style="margin-top:10px"><button class="outline grow" data-hedit="${s.id}">✎&nbsp; Edit</button><button class="outline grow" data-hrep="${s.id}">✦&nbsp; ${s.ai ? 'Report' : 'AI report'}</button></div>
       </div>` : ''}</div></div></div>`; };
-  $('#app').innerHTML = `<h1 style="margin-top:16px">History<span class="dot">.</span></h1>
-    <div class="muted tiny">Tap a week to open it, and a session to see it. Swipe a session right to delete it.</div>` +
+  $('#app').innerHTML = `<h1 style="margin-top:16px">History<span class="dot">.</span></h1>` +
     weeks.map(w => { const ss = all.filter(s => weekOf(s.date) === w), open = histWeeksOpen.has(w), v = ss.reduce((t, s) => t + liftVol(s), 0);
       return `<div class="hweek ${open ? 'open' : ''}" data-hw="${w}"><div class="grow"><b>Week of ${prettyDate(w)}</b><div class="muted small">${ss.length} session${ss.length === 1 ? '' : 's'}${v ? ' · ' + fmt(v) + data.unit + ' lifted' : ''}</div></div><span class="muted chev">›</span></div>
         ${open ? ss.map(sessRow).join('') : ''}`; }).join('') + '<div style="height:20px"></div>';
-  $$('.hswipe > .pinner').forEach(el => swipeReveal(el, 96, 'right'));
+  $$('.hswipe > .pinner').forEach(el => swipeReveal(el, 96));
   $$('[data-hw]').forEach(el => el.onclick = () => { const w = el.dataset.hw; histWeeksOpen.has(w) ? histWeeksOpen.delete(w) : histWeeksOpen.add(w); render(); });
   $$('[data-hs]').forEach(el => el.onclick = () => { const id = el.dataset.hs; histOpen.has(id) ? histOpen.delete(id) : histOpen.add(id); render(); });
   $$('[data-hedit]').forEach(b => b.onclick = () => { editingId = b.dataset.hedit; pastFor = editingId; pastEditing = true; pastDraft = null; tab = 'gym'; render(); window.scrollTo(0, 0); });
@@ -2897,7 +2908,7 @@ function renderPlan() {
     ${inUse ? `<div class="lime small" style="margin-top:8px">✓ In use · ${p.days.length} session${p.days.length === 1 ? '' : 's'}</div>`
       : `<div class="muted tiny" style="margin-top:8px">Just looking. "${esc(activePlan().name)}" is still in use.</div><button class="primary big" data-puse="${p.id}" style="margin-top:10px">Use this plan</button>`}
     <div class="row" style="margin-top:10px">${aiKey() ? `<button class="outline grow" id="planCoach" style="white-space:nowrap">💬 Coach</button>` : ''}<button class="outline grow" id="sharePlan">Share</button><button class="outline grow" id="newPlan">+ New</button></div></div>
-    <div class="muted tiny" style="margin:14px 2px 0">Tap a session to open it. Press and hold a session or an exercise to move it.</div>`;
+    <div style="height:6px"></div>`;
   html += '<div id="pdays">';
   p.days.forEach((d, di) => {
     const open = planDaysOpen.has(d.id), wd = d.weekday >= 0 ? WEEKDAYS[d.weekday] : '';
