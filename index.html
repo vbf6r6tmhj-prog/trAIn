@@ -1024,7 +1024,7 @@ function renderGym() {
   const planned = data.weekTarget || planCount;
   const sets = weekSessions.reduce((n, s) => n + workingCount(s), 0);
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-  const days = plan.days;   // always in the plan's own order; the next one is just marked Up next
+  const days = sessionQueue();   // next one on top (the Plan tab keeps the plan's own order)
   const doneThisWeek = new Set(weekSessions.map(s => s.dayId));
   $('#app').innerHTML = `
     <div class="eyebrow" style="margin-top:12px">${today}</div>
@@ -1035,18 +1035,20 @@ function renderGym() {
     ${data.current ? `<div class="swipe"><button class="swipe-x" id="resumeDel" aria-label="Delete session">✕</button><div class="resume" id="resume"><span class="pulse"></span><div class="grow"><b>Continue ${esc(data.current.dayName)}</b>
       <div class="muted small">${prettyDate(data.current.date)} · ${workingCount(data.current)} sets logged</div></div><span style="color:var(--lime)">Resume ›</span></div></div>` : ''}
     <div class="row" style="margin-top:22px"><h2 class="grow">Your sessions</h2><span class="muted small">${plan.days.length} days</span></div>
-    <div class="muted tiny">Tap a session to start it. Press and hold one to change the order.</div>
+    <div class="muted tiny">Tap a session to start it. The next one is on top. Press and hold one to move it.</div>
     <div id="gcards">${days.map((d, i) => {
       const last = finishedSessions().find(s => s.dayId === d.id);
-      const isSug = sug && d.id === sug.id;
+      const isSug = i === 0 && sug;
       return `<div class="pcard" data-pk="${d.id}"><div class="card sesscard ${isSug ? 'hi' : ''}" data-start="${d.id}">
         ${dayIcon(d)}<h2 class="grow">${esc(d.name)}</h2>
         ${isSug ? '<span class="lime small">Up next</span>' : doneThisWeek.has(d.id) ? '<span class="muted small">✓ this week</span>' : ''}
         <span class="muted chev">›</span>
       </div></div>`; }).join('')}</div>
     <button class="outline big" data-start="">+ Freestyle session</button>`;
-  // Dragging sets the plan's order (the Plan tab follows it too)
-  makeSortable($('#gcards'), keys => { plan.days = keys.map(id => plan.days.find(d => d.id === id)).filter(Boolean); save(); render(); });
+  // Dragging changes the rotation. It's saved into the plan turned round so the plan's first session stays first on the Plan tab.
+  makeSortable($('#gcards'), keys => { const first = plan.days[0] && plan.days[0].id, k = keys.indexOf(first);
+    const ord = k > 0 ? [...keys.slice(k), ...keys.slice(0, k)] : keys;
+    plan.days = ord.map(id => plan.days.find(d => d.id === id)).filter(Boolean); save(); render(); });
   if ($('#backupNag')) $('#backupNag').onclick = backupNow;
   if ($('#aboutNag')) $('#aboutNag').onclick = () => { tab = 'settings'; settingsTab = 'general'; render(); setTimeout(() => { const el = $('#prName'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); };
   if ($('#resume')) {
