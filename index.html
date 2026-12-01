@@ -3039,6 +3039,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 save();
 document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+// After the iPhone keyboard closes, nudge the page so the bottom bar and timer snap back into place
+document.addEventListener('focusout', ev => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) setTimeout(() => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) window.scrollTo(window.scrollX, window.scrollY); }, 80); });
 render();
 offerSharedPlan();
 autoReports();
