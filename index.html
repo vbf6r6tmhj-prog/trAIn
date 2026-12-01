@@ -1458,6 +1458,8 @@ ${weightText()}
 The last ${prevs.length || ''} ${s.dayName} sessions before this one, oldest first (the last one is "last time"):
 ${prevs.length ? prevs.map(sessionText).join('\n\n') : 'None logged.'}
 
+${longTermText(s.date, s.entries.map(e => e.exId))}
+
 ${trendText()}
 
 Write a short, high-level report on the ${s.dayName} session on ${prettyDay(s.date)}. ${who()} wants the big picture, not detail.
@@ -1496,6 +1498,8 @@ Working sets per muscle: ${setsByMuscle(prevWeek)}
 
 EARLIER WEEKS (sessions and working sets per muscle):
 ${[3, 2, 1].map(k => { const d = new Date(prevWk + 'T12:00:00'); d.setDate(d.getDate() - 7 * k); const w = dstr(d); const l = all.filter(x => weekOf(x.date) === w); return `- Week of ${prettyDate(w)}: ${l.length} session(s); ${setsByMuscle(l)}`; }).join('\n')}
+
+${longTermText(wk)}
 
 ${trendText()}
 
@@ -1826,6 +1830,30 @@ function allReports() {
   finishedSessions().filter(s => s.ai).forEach(s => list.push({ key: 's-' + s.id, kind: 'Session report', title: `${s.dayName} · ${prettyDay(s.date)}`, date: s.date, sort: s.date, r: s.ai }));
   return list.sort((a, b) => b.sort.localeCompare(a.sort));
 }
+// A compact long-term summary for the AI, so it sees your whole history without the cost of every set.
+// Per exercise: first logged, best ever, and the best set in each month. Plus sessions per month.
+// Only sessions before `before` (the detailed part covers the rest); exIds limits it to some exercises.
+function longTermText(before, exIds) {
+  const all = finishedSessions(), old = all.filter(x => !before || x.date < before);
+  if (!old.length) return '';
+  const mon = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+  const months = [...new Set(old.slice().reverse().map(x => x.date.slice(0, 7)))];
+  const perMonth = months.map(m => `${mon(m + '-01')} ${old.filter(x => x.date.startsWith(m)).length}`).join(', ');
+  const ids = [...new Set(all.flatMap(x => x.entries.map(e => e.exId)))].filter(id => (!exIds || exIds.includes(id)) && ex(id).type !== 'cardio');
+  const lines = ids.map(id => {
+    const h = exHistory(id, all); if (!h.length) return null;
+    const hOld = h.filter(q => !before || q.date < before); if (!hOld.length) return null;
+    const st = q => setText(id, q.top), first = h[0];
+    const best = h.reduce((b, q) => (+q.top.w > +b.top.w || (+q.top.w === +b.top.w && +q.top.r > +b.top.r)) ? q : b);
+    const byMonth = [...new Set(hOld.map(q => q.date.slice(0, 7)))].map(m => {
+      const qs = hOld.filter(q => q.date.startsWith(m)), b = qs.reduce((a, q) => (+q.top.w > +a.top.w || (+q.top.w === +a.top.w && +q.top.r > +a.top.r)) ? q : a);
+      return `${mon(m + '-01')} ${st(b)}`; });
+    return `- ${ex(id).name}: first ${prettyDate(first.date)} ${st(first)}; best ${st(best)} on ${prettyDate(best.date)}; logged ${h.length} times; monthly best: ${byMonth.join(', ')}`;
+  }).filter(Boolean);
+  return `LONG-TERM HISTORY${before ? ` (before ${prettyDate(before)})` : ''}: ${old.length} sessions since ${prettyDate(old[old.length - 1].date)}. Sessions per month: ${perMonth}.
+Top set per exercise (heaviest weight, then most reps):
+${lines.join('\n') || 'None.'}`;
+}
 function coachContext() {
   const all = finishedSessions();
   const since = new Date(); since.setDate(since.getDate() - 35);
@@ -1843,9 +1871,12 @@ ${planText()}
 
 ${weightText()}
 
-His logged sessions from the last 5 weeks (${all.length} sessions logged in total):
+${longTermText(dstr(since))}
+
+${who()}'s logged sessions from the last 5 weeks, set by set (${all.length} sessions logged in total):
 ${weeks.map(w => `Week starting ${prettyDate(w)}:\n` + recent.filter(s => weekOf(s.date) === w).map(sessionText).join('\n\n')).join('\n\n') || 'None yet.'}
 ${weekly.map(r => `\nWeekly review, ${r.title}:\n${r.r.text.slice(0, 3500)}`).join('\n')}
+${reps.filter(r => r.kind === 'Weekly review').slice(2, 26).map(r => { const sc = splitScore(r.r.text).score, nx = (r.r.text.match(/\*\*Next week:?\*\*:?\s*(.*)/i) || [])[1]; return `Earlier weekly review, ${r.title}: ${sc !== null ? sc + '/10' : 'no score'}${nx ? '. Next week: ' + nx.slice(0, 160) : ''}`; }).join('\n')}
 ${sess.map(r => `\nSession report, ${r.title}:\n${r.r.text.slice(0, 1500)}`).join('\n')}`;
 }
 function archiveChat() {
@@ -1917,7 +1948,7 @@ function renderCoach() {
   }
   $('#app').innerHTML = `
     <div class="row" style="margin-top:16px"><h1 class="grow">Coach<span class="dot">.</span></h1>${coachView === 'chat' && (msgs.length || data.chatAbout) ? `${aiKey() && lastA && !chatBusy ? '<button class="icon" id="chatMore" aria-label="More">⋯</button>' : ''}<button class="link" id="chatNew" style="margin-left:6px">New chat</button>` : ''}</div>
-    <div class="muted tiny">Ask anything about your training. The coach sees your plan, last 5 weeks, weight and reports.</div>
+    <div class="muted tiny">Ask anything about your training. The coach sees your plan, every session (last 5 weeks in full, older ones summed up), weight and reports.</div>
     ${!aiKey() ? `<div class="card"><p>Add your AI key in <b>Settings</b> to use the coach.</p></div>` : ''}
     ${seg}${body}`;
   $$('[data-cv]').forEach(b => b.onclick = () => { coachView = b.dataset.cv; render(); window.scrollTo(0, 0); });
