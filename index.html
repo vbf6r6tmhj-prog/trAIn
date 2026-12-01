@@ -206,6 +206,8 @@
   .bubble.coach .md > :first-child { margin-top: 0; }
   .bubble.err { border-color: var(--danger); color: var(--danger); }
   .starters { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chat-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 12px; }
+  .chat-acts .chip { font-size: 13px; padding: 6px 11px; color: var(--muted); }
   .starters .chip { white-space: normal; text-align: left; }
   .chatbox { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 12px; }
   .chatbox textarea { flex: 1; min-width: 0; resize: none; }
@@ -1046,7 +1048,7 @@ function renderGym() {
   // Dragging sets the order of the rotation (saved in the plan, so the Plan tab follows it too)
   makeSortable($('#gcards'), keys => { plan.days = keys.map(id => plan.days.find(d => d.id === id)).filter(Boolean); save(); render(); });
   if ($('#backupNag')) $('#backupNag').onclick = backupNow;
-  if ($('#aboutNag')) $('#aboutNag').onclick = () => { tab = 'settings'; render(); setTimeout(() => { const el = $('#prName'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); };
+  if ($('#aboutNag')) $('#aboutNag').onclick = () => { tab = 'settings'; settingsTab = 'general'; render(); setTimeout(() => { const el = $('#prName'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); };
   if ($('#resume')) {
     // swipe left to show ✕ (delete), tap to resume
     const r = $('#resume'), W = 84; let x0 = null, y0 = 0, dx = 0, open = false, moved = false;
@@ -1792,6 +1794,13 @@ function openReport(rep) {
   });
 }
 
+// Does the latest chat exchange talk about changing the plan, or about something worth charting?
+function chatFit(t) {
+  t = (t || '').toLowerCase();
+  const plan = /\b(your|the|this|new) (plan|split|program|programme|routine)\b|\b(swap|replace|drop|add|move|switch)\b[^.\n]{0,40}\b(exercise|day|session|sets?|upper|legs|arms|shoulders|push|pull)\b|\b(add|drop|cut|remove)\b[^.\n]{0,15}\b\d+\s*(working )?sets?\b|\bsets? per (week|muscle)\b/.test(t);
+  const card = /\b(track|tracking|chart|graph|trend|monitor|keep an eye on)\b|\b(e1rm|estimated (one|1)[- ]rep max|weekly volume|volume per)\b/.test(t);
+  return { plan, card };
+}
 function renderCoach() {
   data.chat = data.chat || [];
   const msgs = data.chat, reps = allReports(), chats = data.chats || [];
@@ -1800,6 +1809,9 @@ function renderCoach() {
       <button class="chip ${coachView === 'chat' ? 'on' : ''}" data-cv="chat">Chat</button>
       <button class="chip ${coachView === 'reports' ? 'on' : ''}" data-cv="reports">Reports (${reps.length})</button>
       <button class="chip ${coachView === 'chats' ? 'on' : ''}" data-cv="chats">Past chats (${chats.length})</button></div>`;
+  // Only offer the plan / Progress-card buttons when the latest exchange is actually about that
+  const lastA = [...msgs].reverse().find(m => m.role === 'assistant' && !m.error), lastQ = [...msgs].reverse().find(m => m.role === 'user');
+  const fit = chatFit(lastA ? (lastQ ? lastQ.text : '') + '\n' + lastA.text : '');
   let body = '';
   if (coachView === 'reports') {
     body = reps.length ? reps.map((r, i) => { const { score, body: b } = splitScore(r.r.text); const gist = (b.split('\n').find(l => l.trim() && !/^#/.test(l)) || '').replace(/\*\*/g, '');
@@ -1817,13 +1829,12 @@ function renderCoach() {
         : `<div class="bubble coach${m.error ? ' err' : ''}"><div class="md">${m.error ? esc(m.text) : md(m.text)}</div>${m.cost != null ? `<div class="muted tiny" style="margin-top:6px">about $${m.cost.toFixed(2)}</div>` : ''}</div>`).join('')}
       ${chatBusy ? `<div class="bubble coach"><div class="ai-wait" style="margin:0"><span class="pulse"></span>Thinking… keep the app open</div><div class="md" id="live-chat"></div></div>` : ''}
     </div>
-    ${!chatBusy && aiKey() && msgs.some(m => m.role === 'assistant' && !m.error) ? `<button class="outline big" id="chatPlan" style="margin:4px 0 2px">📋&nbsp; Change my plan with the coach</button><div class="muted tiny center" style="margin-bottom:10px">Opens a copy of your plan with this chat carried over. Your plan in use isn't touched.</div>
-      <button class="outline big" id="chatCard" style="margin:4px 0 2px">📈&nbsp; Add this as a Progress card</button><div class="muted tiny center" style="margin-bottom:10px">Makes a chart from what you discussed, for you to check first.</div>` : ''}
+    ${!chatBusy && aiKey() && (fit.plan || fit.card) ? `<div class="chat-acts">${fit.plan ? '<button class="chip" id="chatPlan">📋 Use this to change my plan</button>' : ''}${fit.card ? '<button class="chip" id="chatCard">📈 Track this on Progress</button>' : ''}</div>` : ''}
     <div class="chatbox"><textarea id="chatIn" rows="2" placeholder="${data.chatAbout ? 'Ask about this report…' : 'Ask your coach…'}" ${chatBusy || !aiKey() ? 'disabled' : ''}></textarea>
       <button class="primary" id="chatSend" ${chatBusy || !aiKey() ? 'disabled' : ''}>Send</button></div>`;
   }
   $('#app').innerHTML = `
-    <div class="row" style="margin-top:16px"><h1 class="grow">Coach<span class="dot">.</span></h1>${coachView === 'chat' && (msgs.length || data.chatAbout) ? '<button class="link" id="chatNew">New chat</button>' : ''}</div>
+    <div class="row" style="margin-top:16px"><h1 class="grow">Coach<span class="dot">.</span></h1>${coachView === 'chat' && (msgs.length || data.chatAbout) ? `${aiKey() && lastA && !chatBusy ? '<button class="icon" id="chatMore" aria-label="More">⋯</button>' : ''}<button class="link" id="chatNew" style="margin-left:6px">New chat</button>` : ''}</div>
     <div class="muted small">Ask anything about your training. The coach can see your plan, the last 5 weeks of workouts, your weight trend and your recent reports.</div>
     ${!aiKey() ? `<div class="card"><p>Add your AI key in <b>Settings</b> to use the coach.</p></div>` : ''}
     ${seg}${body}`;
@@ -1852,6 +1863,12 @@ function renderCoach() {
   if ($('#chatSend')) $('#chatSend').onclick = () => send($('#chatIn').value);
   if ($('#chatPlan')) $('#chatPlan').onclick = () => startPlanBuilder(activePlan(), msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text })));
   if ($('#chatCard')) $('#chatCard').onclick = () => cardFromAi(msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text })), true);
+  if ($('#chatMore')) $('#chatMore').onclick = () => sheet(`<h2>Use this chat</h2>
+      <button class="pick" data-a="plan">📋 Change my plan with the coach<div class="muted tiny">Opens a copy of your plan with this chat carried over</div></button>
+      <button class="pick" data-a="card">📈 Add a Progress card from this chat<div class="muted tiny">Makes a chart from what you discussed, for you to check first</div></button>
+      <button class="pick" data-a="cancel">Cancel</button>`, el => $$('[data-a]', el).forEach(x => x.onclick = () => { closeSheet(); const a = x.dataset.a;
+        const h = msgs.filter(m => !m.error).slice(-20).map(m => ({ role: m.role, content: m.text }));
+        if (a === 'plan') startPlanBuilder(activePlan(), h); if (a === 'card') cardFromAi(h, true); }));
   if ($('#chatNew')) $('#chatNew').onclick = () => { if (chatBusy) return; archiveChat(); save(); render(); toast('Saved to Past chats'); };
 }
 
@@ -2254,7 +2271,7 @@ function openManageCards() {
     <div class="eyebrow" style="margin-top:14px">Make a new card</div>
     ${aiKey() ? `<textarea id="cardAsk" rows="2" placeholder="Describe it, e.g. heaviest bench and dips each session, or my weekly back sets"></textarea>
       <button class="primary big" id="cardGo" style="margin-top:8px">Make this card</button><div class="muted tiny center" style="margin-top:4px">Uses a little AI credit. You see it before it's added.</div>
-      <div class="muted tiny" style="margin-top:8px">You can also chat with the coach about it, then tap "Add this as a Progress card" under the chat.</div>`
+      <div class="muted tiny" style="margin-top:8px">You can also chat with the coach about it, then tap ⋯ at the top of the chat and pick "Add a Progress card".</div>`
       : '<p class="muted small">Add your AI key in Settings to make your own cards.</p>'}
     <button class="link" data-x style="margin-top:10px">Done</button>`, el => {
     $$('[data-show]', el).forEach(cb => cb.onchange = () => {
@@ -2808,26 +2825,29 @@ let histJump = null;
 // ---------- Plan ----------
 // Which saved plan the Plan tab is showing (null = the one in use). Looking at a plan doesn't switch to it.
 let planViewId = null;
+const planDaysOpen = new Set(); let planOpenFor = null, planLibOpen = false;   // which sessions / the exercise list are unfolded on the Plan tab
 function renderPlan() {
   if (planBuildId && data.plans.some(x => x.id === planBuildId)) return renderPlanBuilder();
   planBuildId = null;
   if (planViewId && !data.plans.some(x => x.id === planViewId)) planViewId = null;
   const p = data.plans.find(x => x.id === planViewId) || activePlan(), inUse = p.id === data.activePlanId;
-  let html = `<h1 style="margin-top:16px">Plan</h1>
-    <div class="card"><div class="eyebrow" style="margin-bottom:6px">Your plans</div>
-    <div class="row"><select id="planPick" class="grow" style="font-weight:700">${data.plans.map(x => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}${x.id === data.activePlanId ? ' (in use)' : ''}</option>`).join('')}</select>
-      <button class="icon" data-pmenu="${p.id}" aria-label="Plan options">⋯</button></div>
-    <div class="muted tiny" style="margin-top:6px">${p.days.length} session${p.days.length === 1 ? '' : 's'}${p.created ? ' · made ' + prettyDate(p.created) : ''}</div>
-    ${inUse ? `<div class="lime small" style="margin-top:10px">✓ This is the plan you're using</div>` : `<button class="primary big" data-puse="${p.id}" style="margin-top:12px">Use this plan</button><div class="muted tiny center" style="margin-top:4px">You're looking at it, not using it. "${esc(activePlan().name)}" is still in use.</div>`}
-    ${aiKey() ? `<button class="outline big" id="planCoach" style="margin-top:12px">💬&nbsp; Change this plan with the coach</button>` : ''}
-    <div class="row" style="margin-top:12px"><button class="outline grow" id="sharePlan">Share</button><button class="outline grow" id="newPlan">+ New plan</button></div>
-    <p class="muted tiny" style="margin-top:8px">Each plan stays exactly as you left it when you switch away and back. Your history is never changed by switching. To try changes without touching a plan, use ⋯ › Make a copy and change the copy.</p></div>
-    <div class="eyebrow" style="margin:18px 0 4px">Editing ${inUse ? 'the plan in use' : `"${esc(p.name)}"`} · changes save straight away</div>
-    <input id="pname" value="${esc(p.name)}" style="font-weight:700">`;
+  if (planOpenFor !== p.id) { planOpenFor = p.id; planDaysOpen.clear(); planLibOpen = false; }
+  const totalSets = d => d.items.reduce((t, it) => t + (+it.sets || 0), 0);
+  let html = `<div class="row" style="margin-top:16px"><h1 class="grow">Plan<span class="dot">.</span></h1><button class="icon" data-pmenu="${p.id}" aria-label="Plan options">⋯</button></div>
+    <div class="card" style="padding:12px 14px">
+    <select id="planPick" style="font-weight:700">${data.plans.map(x => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}${x.id === data.activePlanId ? ' (in use)' : ''}</option>`).join('')}</select>
+    ${inUse ? `<div class="lime small" style="margin-top:8px">✓ In use · ${p.days.length} session${p.days.length === 1 ? '' : 's'}</div>`
+      : `<div class="muted tiny" style="margin-top:8px">Just looking. "${esc(activePlan().name)}" is still in use.</div><button class="primary big" data-puse="${p.id}" style="margin-top:10px">Use this plan</button>`}
+    <div class="row" style="margin-top:10px">${aiKey() ? `<button class="outline grow" id="planCoach" style="white-space:nowrap">💬 Coach</button>` : ''}<button class="outline grow" id="sharePlan">Share</button><button class="outline grow" id="newPlan">+ New</button></div></div>
+    <div class="muted tiny" style="margin:14px 2px 0">Tap a session to open and edit it. Changes save straight away.</div>`;
   p.days.forEach((d, di) => {
-    html += `<div class="card">
+    const open = planDaysOpen.has(d.id), wd = d.weekday >= 0 ? WEEKDAYS[d.weekday] : '';
+    html += `<div class="card hsess"><div class="row" data-pday="${d.id}" style="cursor:pointer">${dayIcon(d)}
+      <div class="grow"><b>${esc(d.name)}</b>${d.optional ? ' <span class="muted tiny">optional</span>' : ''}<div class="muted small">${d.items.length} exercise${d.items.length === 1 ? '' : 's'} · ${totalSets(d)} set${totalSets(d) === 1 ? "" : "s"}${wd ? ' · ' + wd : ''}</div></div>
+      <span class="muted chev">${open ? '⌃' : '⌄'}</span></div>
+      ${open ? `<div class="hopen">
       <div class="row"><input class="grow" value="${esc(d.name)}" data-dname="${di}" style="font-weight:700">
-        <button class="icon" data-dmenu="${di}" aria-label="Day options">⋯</button></div>
+        <button class="icon" data-dmenu="${di}" aria-label="Session options">⋯</button></div>
       <input value="${esc(d.blurb || '')}" data-dblurb="${di}" placeholder="Short description (optional)" style="margin-top:8px">
       <div class="row wrap" style="margin-top:8px"><span class="muted small">Usually on</span>
         <select data-dwd="${di}" style="width:auto">${['Any day', ...WEEKDAYS].map((w, i) => `<option value="${i - 1}" ${d.weekday === i - 1 ? 'selected' : ''}>${w}</option>`).join('')}</select>
@@ -2839,18 +2859,20 @@ function renderPlan() {
         <input value="${esc(it.reps)}" data-preps="${di}:${ii}" style="text-align:center">
         <button class="icon" data-imenu="${di}:${ii}" aria-label="Exercise options">⋯</button>
       </div>`).join('')}
-      <button class="link" data-padd="${di}">+ Add exercise</button>
+      <button class="link" data-padd="${di}">+ Add exercise</button></div>` : ''}
     </div>`;
   });
-  html += `<button class="outline big" id="addDay">+ Add a day</button>
-    <div class="card"><h3>Exercise list</h3><p class="muted small">Everything you can pick from. Tap one to rename it or change its muscle group.</p>
+  html += `<button class="link" id="addDay" style="margin:4px 2px">+ Add a session</button>
+    <div class="hweek ${planLibOpen ? 'open' : ''}" id="libToggle" style="margin-top:14px"><div class="grow"><b>Exercise list</b><div class="muted small">${data.exercises.length} exercises to pick from · tap one to rename it</div></div><span class="muted chev">›</span></div>
+    ${planLibOpen ? `<div class="card">
     ${MUSCLES.map(m => { const xs = data.exercises.filter(e => e.muscle === m).sort((a, b) => a.name.localeCompare(b.name));
       return xs.length ? `<div class="group">${m}</div>` + xs.map(e => `<button class="pick" data-exedit="${e.id}">${esc(e.name)}</button>`).join('') : ''; }).join('')}
-    <button class="link" id="libAdd">+ New exercise</button></div>`;
+    <button class="link" id="libAdd">+ New exercise</button></div>` : ''}<div style="height:20px"></div>`;
   $('#app').innerHTML = html;
 
   const rerender = () => { save(); render(); };
-  $('#pname').onchange = ev => { p.name = ev.target.value.trim() || p.name; save(); };
+  $$('[data-pday]').forEach(el => el.onclick = () => { const id = el.dataset.pday; planDaysOpen.has(id) ? planDaysOpen.delete(id) : planDaysOpen.add(id); render(); });
+  $('#libToggle').onclick = () => { planLibOpen = !planLibOpen; render(); };
   const copyPlan = async src => {
     const name = await askText('Name for the copy', src.name.replace(/\s*\(copy\)$/, '') + ' (copy)', 'Make the copy');
     if (!name) return;
@@ -2881,12 +2903,14 @@ function renderPlan() {
   $$('[data-pmenu]').forEach(b => b.onclick = () => {
     const pl = data.plans.find(x => x.id === b.dataset.pmenu);
     sheet(`<h2>${esc(pl.name)}</h2>
+      <button class="pick" data-a="rename">Rename</button>
       <button class="pick" data-a="share">Share as a link</button>
       <button class="pick" data-a="copy">Make a copy</button>
       ${pl.id !== data.activePlanId ? `<button class="pick danger" data-a="del">Delete this plan</button>` : ''}
       <button class="pick" data-a="cancel">Cancel</button>`, el => {
       $$('[data-a]', el).forEach(x => x.onclick = async () => {
         const a = x.dataset.a; closeSheet();
+        if (a === 'rename') { const n = await askText('Rename plan', pl.name); if (n) { pl.name = n; rerender(); } }
         if (a === 'share') sharePlan(pl);
         if (a === 'copy') copyPlan(pl);
         if (a === 'del' && await ask(`Delete "${pl.name}"? Sessions you did with it stay in History.`, 'Delete plan')) { data.plans = data.plans.filter(x => x !== pl); planViewId = null; rerender(); }
@@ -2919,7 +2943,7 @@ function renderPlan() {
     const di = +b.dataset.dmenu;
     sheet(`<h2>${esc(p.days[di].name)}</h2>
       <button class="pick" data-a="up">Move up</button><button class="pick" data-a="down">Move down</button>
-      <button class="pick danger" data-a="remove">Delete this day</button><button class="pick" data-a="cancel">Cancel</button>`, el => {
+      <button class="pick danger" data-a="remove">Delete this session</button><button class="pick" data-a="cancel">Cancel</button>`, el => {
       $$('[data-a]', el).forEach(x => x.onclick = async () => {
         const a = x.dataset.a; closeSheet();
         if (a === 'up' && di > 0) { p.days.splice(di - 1, 0, p.days.splice(di, 1)[0]); rerender(); }
@@ -2928,8 +2952,8 @@ function renderPlan() {
       });
     });
   });
-  $('#addDay').onclick = () => { p.days.push({ id: uid(), name: 'New day', blurb: '', weekday: -1, items: [] }); rerender(); };
-  $('#libAdd').onclick = () => newExerciseForm('', 'Other', () => render());
+  $('#addDay').onclick = () => { const d = { id: uid(), name: 'New session', blurb: '', weekday: -1, items: [] }; p.days.push(d); planDaysOpen.add(d.id); rerender(); };
+  if ($('#libAdd')) $('#libAdd').onclick = () => newExerciseForm('', 'Other', () => render());
   $$('[data-exedit]').forEach(b => b.onclick = () => {
     const e = ex(b.dataset.exedit);
     sheet(`<h2>Edit exercise</h2>
@@ -2981,11 +3005,23 @@ function wireRestWin() {
   $('#rwPing').onchange = ev => { data.restPing = ev.target.checked; save(); };
   $('#rwTest').onclick = () => beep();
 }
+// Which Settings tab is showing
+let settingsTab = 'general';
+const SET_TABS = [['general', 'General'], ['ai', '✦ AI'], ['data', 'Import and backup']];
 function renderSettings() {
-  $('#app').innerHTML = `<h1 style="margin-top:16px">Settings</h1>
+  $('#app').innerHTML = `<h1 style="margin-top:16px">Settings<span class="dot">.</span></h1>
+    <div class="ptabs">${SET_TABS.map(([id, name]) => `<button class="chip ${id === settingsTab ? 'on' : ''}" data-stab="${id}">${name}</button>`).join('')}</div>
+    <div data-spane="general" ${settingsTab === 'general' ? '' : 'hidden'}>
     <div class="card"><h3>Units</h3>
       <select id="unit" style="margin-top:10px"><option value="kg">Kilograms (kg)</option><option value="lb">Pounds (lb)</option></select>
       <p class="muted small">This only changes the label. It doesn't convert numbers you've already logged.</p></div>
+    <div class="card"><h3>About you</h3>
+      <p class="muted small">The AI coach uses this to tailor its advice.</p>
+      <label class="field">First name</label><input id="prName" value="${esc((data.profile || {}).name || '')}">
+      <label class="field">Goals</label><textarea id="prGoals" rows="2">${esc((data.profile || {}).goals || '')}</textarea>
+      <label class="field">Injuries or anything the coach should know</label><textarea id="prNotes" rows="2">${esc((data.profile || {}).notes || '')}</textarea>
+      <button class="primary big" id="prSave" style="margin-top:12px">Save</button>
+      <button class="outline big" id="newSetup" style="margin-top:10px">Set up a new plan</button></div>
     <div class="card"><h3>Rest timer</h3>
       <p class="muted small" id="rwText"></p>
       <div class="dual"><div class="track" id="rwTrack"></div><input type="range" id="rwA" min="0.5" max="6" step="0.25" aria-label="Green starts"><input type="range" id="rwB" min="0.5" max="6" step="0.25" aria-label="Green ends"></div>
@@ -2993,6 +3029,8 @@ function renderSettings() {
       <label class="toggle" style="margin-top:12px"><input type="checkbox" id="rwPing" ${data.restPing !== false ? 'checked' : ''}><span class="grow">Ping when rest turns red</span></label>
       <button class="link" id="rwTest">▶ Play the ping</button>
       <p class="muted tiny">Only while the app is open on screen. Your phone's silent switch and volume apply.</p></div>
+    </div>
+    <div data-spane="ai" ${settingsTab === 'ai' ? '' : 'hidden'}>
     <div class="card"><h3>✦ AI coach</h3>
       <p class="muted small">Paste your key from console.anthropic.com (it starts sk-ant-). It stays on this phone only and is never included in backups. Each report is paid from your AI credit, usually a few cents.</p>
       ${aiKey() ? `<div class="row" style="margin-top:6px"><span class="grow">Key saved <span class="muted">(…${esc(aiKey().slice(-4))})</span></span><button class="link danger" id="aiDel">Remove</button></div>`
@@ -3001,18 +3039,8 @@ function renderSettings() {
       <label class="toggle"><input type="checkbox" id="autoSess" ${(data.aiAuto || {}).session ? 'checked' : ''}><span class="grow">Write a report after each session</span></label>
       <label class="toggle"><input type="checkbox" id="autoWeek" ${(data.aiAuto || {}).week ? 'checked' : ''}><span class="grow">Write the weekly review on Sunday afternoon</span></label>
       <p class="muted tiny">When these are off, nothing is spent unless you tap a button. If an automatic report fails, it isn't retried by itself.</p></div>
-    <div class="card"><h3>Import past workouts</h3>
-      <p class="muted small">Paste workout history that Claude has prepared for you, or pick the file. Sessions you already have are skipped, so importing twice is safe.</p>
-      <textarea id="impText" rows="3" placeholder="Paste here"></textarea>
-      <div class="row" style="margin-top:10px"><button class="primary grow" id="impGo">Import</button><button class="grow outline" id="impFile">Choose file</button></div>
-      <input type="file" id="file2" accept=".json,application/json,text/plain" hidden></div>
-    <div class="card"><h3>About you</h3>
-      <p class="muted small">The AI coach uses this to tailor its advice.</p>
-      <label class="field">First name</label><input id="prName" value="${esc((data.profile || {}).name || '')}">
-      <label class="field">Goals</label><textarea id="prGoals" rows="2">${esc((data.profile || {}).goals || '')}</textarea>
-      <label class="field">Injuries or anything the coach should know</label><textarea id="prNotes" rows="2">${esc((data.profile || {}).notes || '')}</textarea>
-      <button class="primary big" id="prSave" style="margin-top:12px">Save</button>
-      <button class="outline big" id="newSetup" style="margin-top:10px">Set up a new plan</button></div>
+    </div>
+    <div data-spane="data" ${settingsTab === 'data' ? '' : 'hidden'}>
     <div class="card"><h3>Backup to iCloud</h3>
       <p class="muted small">Your workouts are saved on this phone only. Back up once a week so you never lose them.</p>
       <p class="small">Tap <b>Back up now</b>, then <b>Save to Files</b>, choose <b>iCloud Drive</b> and tap <b>Save</b>. If it asks, tap <b>Replace</b>.</p>
@@ -3020,7 +3048,16 @@ function renderSettings() {
       <div class="row"><button class="primary grow" id="exp">Back up now</button><button class="grow outline" id="imp">Restore backup</button></div>
       <p class="muted tiny" style="margin-top:8px">To restore, tap Restore backup and pick the file from iCloud Drive. This also moves your workouts to a new phone.</p>
       <input type="file" id="file" accept=".json,application/json" hidden></div>
-    <p class="muted center">${finishedSessions().length} session(s) saved</p>`;
+    <div class="card"><h3>Import past workouts</h3>
+      <p class="muted small">Paste workout history that Claude has prepared for you, or pick the file. Sessions you already have are skipped, so importing twice is safe.</p>
+      <textarea id="impText" rows="3" placeholder="Paste here"></textarea>
+      <div class="row" style="margin-top:10px"><button class="primary grow" id="impGo">Import</button><button class="grow outline" id="impFile">Choose file</button></div>
+      <input type="file" id="file2" accept=".json,application/json,text/plain" hidden></div>
+    <p class="muted center">${finishedSessions().length} session(s) saved</p>
+    </div>
+`;
+  $$('[data-stab]').forEach(b => b.onclick = () => { settingsTab = b.dataset.stab;
+    $$('[data-stab]').forEach(x => x.classList.toggle('on', x === b)); $$('[data-spane]').forEach(x => x.hidden = x.dataset.spane !== settingsTab); window.scrollTo(0, 0); });
   $('#unit').value = data.unit; wireRestWin();
   if ($('#aiSave')) $('#aiSave').onclick = () => { const k = $('#aiKey').value.trim(); if (!/^sk-ant-/.test(k)) return toast('That doesn’t look like a key. It should start sk-ant-'); try { localStorage.setItem(AI_KEY, k); } catch (e) {} toast('Key saved'); render(); };
   const setAuto = (k, v) => { data.aiAuto = data.aiAuto || {}; data.aiAuto[k] = v; save(); toast(v ? 'Turned on' : 'Turned off'); };
