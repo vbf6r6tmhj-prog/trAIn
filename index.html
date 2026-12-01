@@ -157,6 +157,10 @@
   .hswipe > .pinner { position: relative; z-index: 1; transition: transform .2s; touch-action: pan-y; }
   .hswipe > .pinner.dragging { transition: none; }
   .hswipe > .swipe-x { top: 14px; bottom: 14px; width: 96px; font-size: 15px; }
+  .sswipe { position: relative; overflow: hidden; }
+  .sswipe > .pinner { position: relative; z-index: 1; background: #1f251c; transition: transform .2s; touch-action: pan-y; }
+  .sswipe > .pinner.dragging { transition: none; }
+  .sswipe > .swipe-x { top: 2px; bottom: 2px; width: 88px; font-size: 15px; }
   .swipe-x.left { left: 0; right: auto; border-radius: 16px 0 0 16px; }
   .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 13px; color: var(--muted); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
@@ -1067,6 +1071,36 @@ setInterval(() => {
   r.textContent = s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'; r.classList.toggle('long', r.textContent.length > 5); box.className = restClass(s);
 }, 1000);
 let exNoteOpen = null;   // the exercise entry whose note box is open (others show a folded note line)
+// Change a logged set in its own sheet: weight, reps, reps in reserve; or delete it
+function openSetEdit(s, e, si) {
+  const st = e.sets[si]; if (!st) return;
+  const cardio = ex(e.exId).type === 'cardio', step = cardio ? 1 : (data.unit === 'kg' ? 2.5 : 5);
+  let n = 0; e.sets.slice(0, si + 1).forEach(x => { if (!x.warm) n++; });
+  sheet(`<h2>Change ${st.warm ? 'warm-up set' : 'set ' + n}</h2><div class="muted small">${esc(ex(e.exId).name)}</div>
+    <div class="row" style="margin-top:14px;align-items:flex-start">
+      <div class="grow"><div class="field-label">${cardio ? 'Level' : isAdded(e.exId) ? 'Added weight' : 'Weight'} <span>${cardio ? '' : isAdded(e.exId) ? '+' + data.unit : data.unit}</span></div>
+        <div class="stepper"><button data-st="w:-${step}">−</button><input type="number" inputmode="decimal" step="any" id="ew" value="${st.w}"><button data-st="w:${step}">+</button></div></div>
+      <div class="grow"><div class="field-label">${cardio ? 'Minutes' : 'Reps'}</div>
+        <div class="stepper"><button data-st="r:-1">−</button><input type="number" inputmode="numeric" id="er" value="${st.r}"><button data-st="r:1">+</button></div></div></div>
+    ${cardio ? '' : `<div class="row" style="margin-top:16px"><div class="grow">Reps in reserve</div>
+      <select id="erir" style="width:auto">${['', ...rirOpts()].map(v => `<option value="${v}" ${String(st.rir ?? '') === String(v) ? 'selected' : ''}>${v === '' ? 'Not recorded' : v === 'failed' ? 'Failed' : v}</option>`).join('')}</select></div>`}
+    <button class="primary big" data-save style="margin-top:18px">Save changes</button>
+    <button class="outline big danger" data-del style="margin-top:8px">Delete this set</button>
+    <button class="link" data-x style="margin-top:8px">Cancel</button>`, el => {
+    $$('[data-st]', el).forEach(b => b.onclick = () => {
+      const [k, d] = b.dataset.st.split(':'), i = $(k === 'w' ? '#ew' : '#er', el);
+      i.value = Math.max(0, Math.round(((parseFloat(i.value) || 0) + +d) * 100) / 100);
+    });
+    $('[data-x]', el).onclick = closeSheet;
+    $('[data-del]', el).onclick = () => { e.sets.splice(si, 1); save(); closeSheet(); render(); toast('Set deleted'); };
+    $('[data-save]', el).onclick = () => {
+      const w = num($('#ew', el).value), r = num($('#er', el).value);
+      if (r === '') return toast(cardio ? 'Enter the minutes' : 'Enter the reps');
+      st.w = w === '' ? 0 : w; st.r = r; if (!cardio) st.rir = $('#erir', el).value;
+      save(); closeSheet(); render(); toast('Set updated');
+    };
+  });
+}
 function renderLogging(s) {
   if (s.focus == null || s.focus >= s.entries.length) s.focus = -1;
   const fi = s.focus;
@@ -1103,8 +1137,8 @@ function renderLogging(s) {
       ${exNoteOpen === en ? `<textarea id="exNote" rows="2" class="exnote" placeholder="📝 Notes on this exercise, e.g. seat 4">${esc(en.note || '')}</textarea>`
         : `<button class="link" id="exNoteBtn" style="display:block;text-align:left;margin-top:8px;padding:4px 0;white-space:normal">📝 ${en.note ? `<span style="color:var(--text)">${esc(en.note)}</span>` : 'Add a note'}</button>`}
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
-      ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="logged" data-edit="${si}">
-          <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(en.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}${st.pb ? '<span class="tag pb">★ new best</span>' : ''}</span><span class="muted">✎</span></div>`; }).join('')}</div>` : ''}
+      ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="sswipe"><button class="swipe-x left" data-sdel="${si}" aria-label="Delete set">Delete</button><div class="pinner"><div class="logged" data-edit="${si}">
+          <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(en.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}${st.pb ? '<span class="tag pb">★ new best</span>' : ''}</span><span class="muted">✎</span></div></div></div>`; }).join('')}<div class="muted tiny" style="margin-top:6px">Tap a set to change it. Swipe right to delete.</div></div>` : ''}
       <div class="row" style="margin-top:16px"><h3 class="grow">${draft.editIndex !== null ? 'Edit set' : 'Set ' + (working(en.sets).length + 1)}</h3>
 </div>
       <div class="row" style="margin-top:14px;align-items:flex-start">
@@ -1164,7 +1198,7 @@ function renderLogging(s) {
   $('#discard').onclick = async () => { if (await ask('Delete this whole session? Nothing from it will be saved.', 'Delete session')) { data.current = null; draft = null; rerender(); } };
   if (!e) return;
   $('#quickSwap').onclick = () => openQuickSwap(s, fi);
-  $('#finEx').onclick = () => {
+  if ($('#finEx')) $('#finEx').onclick = () => {
     e.done = true; draft = null;
     const next = s.entries.findIndex(en => !en.done);
     s.focus = -1; rerender(); toast(next < 0 ? 'All exercises done 💪' : `${x.name} done ✓`);
@@ -1198,7 +1232,9 @@ function renderLogging(s) {
       e.sets.push(st); s.restFrom = Date.now(); s.restEx = fi; const sg = suggestion(s, e); draft = { fi, en: e, w: draft.warm ? draft.w : sg.w, r: draft.warm ? draft.r : sg.r, warm: false, rir: '', editIndex: null }; if (st.pb) { toast(`🎉 New best! ${setText(e.exId, st)}`, 3000); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (er) {} } else toast(st.warm ? 'Warm-up logged' : 'Set logged'); }
     rerender();
   };
-  $$('[data-edit]').forEach(b => b.onclick = () => { const st = e.sets[+b.dataset.edit]; draft = { fi, en: e, w: st.w, r: st.r, warm: !!st.warm, rir: st.rir ?? '', editIndex: +b.dataset.edit }; render(); });
+  $$('[data-edit]').forEach(b => b.onclick = () => openSetEdit(s, e, +b.dataset.edit));
+  $$('.sswipe > .pinner').forEach(el => swipeReveal(el, 88, 'right'));
+  $$('[data-sdel]').forEach(b => b.onclick = () => { e.sets.splice(+b.dataset.sdel, 1); rerender(); toast('Set deleted'); });
   if ($('#cancelEdit')) $('#cancelEdit').onclick = () => { draft = null; render(); };
   if ($('#delSet')) $('#delSet').onclick = () => { e.sets.splice(draft.editIndex, 1); draft = null; rerender(); };
 }
