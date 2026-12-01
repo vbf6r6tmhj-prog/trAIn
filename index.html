@@ -208,9 +208,9 @@
   .chart .wdot { fill: var(--muted); opacity: .6; }
   ol.steps { padding-left: 20px; line-height: 1.5; }
   ol.steps li { margin: 8px 0; }
-  .sesscard { display: flex; align-items: center; gap: 12px; cursor: pointer; padding: 16px 18px; margin: 10px 0; }
-  .sesscard h2 { margin: 0; }
-  .dayicon { flex: none; width: 40px; height: 48px; display: block; }
+  .sesscard { display: flex; align-items: center; gap: 12px; cursor: pointer; padding: 11px 16px; margin: 8px 0; }
+  .sesscard h2 { margin: 0; font-size: 20px; }
+  .dayicon { flex: none; width: 32px; height: 38px; display: block; }
   .bestrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 15px; }
   .bestrow .lime { color: var(--lime); }
   .tag.pb { color: var(--lime); border-color: var(--lime); }
@@ -1158,7 +1158,7 @@ function renderLogging(s) {
       <button class="primary big" id="log" style="margin-top:16px">✓&nbsp; ${draft.editIndex !== null ? 'Save set' : 'Log set'}</button>
       ${draft.editIndex !== null ? `<div class="row" style="margin-top:8px"><button class="grow outline" id="cancelEdit">Cancel</button><button class="grow outline danger" id="delSet">Delete set</button></div>` : ''}
       </div>
-      ${draft.editIndex === null ? `<button class="blue big" id="finEx" style="margin-top:12px">${en.sets.length ? '✓&nbsp; Finish exercise' : 'Skip this exercise'}</button>` : ''}
+      ${draft.editIndex === null && en.sets.length ? `<button class="blue big" id="finEx" style="margin-top:12px">✓&nbsp; Finish exercise</button>` : ''}
     </div>`;
   };
   const since = Date.now() - (s.startedAt || Date.now());
