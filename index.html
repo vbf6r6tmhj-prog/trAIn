@@ -258,6 +258,19 @@
   .effort { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .effort button { padding: 12px 0; }
   .hist-sets { margin: 8px 0 0; padding: 0; list-style: none; }
+  .hweek { display: flex; align-items: center; gap: 10px; padding: 12px 2px; margin-top: 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .hweek .chev { transition: transform .2s; } .hweek.open .chev { transform: rotate(90deg); }
+  .hsess { padding: 12px 14px; margin: 8px 0; }
+  .hsess .row { gap: 8px; }
+  .hsess .hscore { font-weight: 700; color: var(--lime); font-size: 15px; }
+  .hsess .hopen { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .pe-head { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; margin: 0 -16px; padding: max(10px, env(safe-area-inset-top)) 16px 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .pe-ex { padding: 12px 14px; margin: 10px 0; }
+  .pe-set { display: grid; grid-template-columns: 34px 1fr 14px 1fr 78px 30px; gap: 6px; align-items: center; margin-top: 6px; }
+  .pe-set input, .pe-set select { padding: 8px 4px; text-align: center; min-width: 0; }
+  .pe-set select { padding: 8px 18px 8px 6px; font-size: 14px; background-position: calc(100% - 10px) 50%, calc(100% - 5px) 50%; }
+  .pe-date { width: auto; min-width: 0; max-width: 60%; -webkit-appearance: none; appearance: none; padding: 8px 10px; }
+  button.mini { padding: 4px; background: none; color: var(--muted); font-size: 20px; line-height: 1; }
   .hist-sets li { padding: 4px 0; font-size: 15px; }
 </style>
 </head>
@@ -1290,40 +1303,49 @@ function renderPastSummary(s) {
     <button class="outline big" id="pastEdit">✎&nbsp; Edit session</button>
     <div class="center" style="margin:12px 0 20px"><button class="link danger" id="del">Delete session</button></div>`;
   wireAiCard(s.id, () => sessionPrompt(s), r => { s.ai = r; }, REPORT_OPTS);
-  $('#back').onclick = () => { editingId = null; tab = 'history'; render(); };
+  $('#back').onclick = () => { editingId = null; tab = 'history'; histOpen.add(s.id); render(); };
   $('#pastEdit').onclick = () => { pastEditing = true; render(); window.scrollTo(0, 0); };
   $('#del').onclick = async () => { if (await ask(`Delete ${s.dayName} on ${prettyDay(s.date)} for good? This can't be undone.`, 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); editingId = null; tab = 'history'; save(); render(); toast('Session deleted'); } };
 }
+// Editing a past session works on a copy: Save keeps the changes, Cancel throws them away
+let pastDraft = null;
+function closePastEdit(id) { pastEditing = false; pastDraft = null; editingId = null; tab = 'history'; if (id) histOpen.add(id); render(); window.scrollTo(0, 0); }
 function renderEditPast(s) {
   if (!s) { editingId = null; return render(); }
-  if (pastFor !== s.id) { pastFor = s.id; pastEditing = false; }
+  if (pastFor !== s.id) { pastFor = s.id; pastEditing = false; pastDraft = null; }
   if (!pastEditing) return renderPastSummary(s);
+  if (!pastDraft || pastDraft.id !== s.id) pastDraft = JSON.parse(JSON.stringify(s));
+  const d = pastDraft, changed = () => JSON.stringify(d) !== JSON.stringify(s);
   $('#app').innerHTML = `
-    <div class="row" style="margin-top:12px"><button class="icon" id="back">‹</button><div class="grow"><div class="eyebrow">Editing</div><h2>${esc(s.dayName)}</h2></div><button class="primary" id="pastDone">Done</button></div>
-    ${aiCardHtml(s.id, 'Session report', s.ai, 'session report')}
-    <div class="card"><label class="field" style="margin-top:0">Date</label><input type="date" id="sdate" value="${s.date}">
-      ${s.effort ? `<div class="muted small" style="margin-top:10px">Effort ${s.effort}/10</div>` : ''}</div>
-    ${s.entries.map((e, ei) => `<div class="card"><div class="row"><h3 class="grow">${esc(ex(e.exId).name)}</h3><button class="icon danger" data-delex="${ei}">✕</button></div>
-      ${e.note ? `<div class="muted small">📝 ${esc(e.note)}</div>` : ''}
-      ${e.sets.map((st, si) => `<div class="row" style="margin-top:8px">${st.warm ? '<span class="tag" style="margin:0">W</span>' : ''}
+    <div class="pe-head"><button class="link" id="peCancel">Cancel</button><div class="grow center"><b>${esc(d.dayName)}</b></div><button class="primary" id="peSave" style="padding:8px 16px">Save</button></div>
+    <div class="row" style="margin-top:14px"><span class="grow muted">Date</span><input type="date" id="sdate" class="pe-date" value="${d.date}"></div>
+    ${d.entries.map((e, ei) => { let n = 0; const cardio = ex(e.exId).type === 'cardio'; return `<div class="card pe-ex"><div class="row"><b class="grow">${esc(ex(e.exId).name)}</b><button class="mini danger" data-delex="${ei}" aria-label="Remove exercise">✕</button></div>
+      <div class="pe-set muted tiny" style="margin-top:4px"><span></span><span class="center">${cardio ? 'Level' : data.unit}</span><span></span><span class="center">${cardio ? 'Min' : 'Reps'}</span><span class="center">${cardio ? '' : 'RIR'}</span><span></span></div>
+      ${e.sets.map((st, si) => `<div class="pe-set"><span class="muted small">${st.warm ? 'W' : ++n}</span>
         <input type="number" inputmode="decimal" step="any" value="${st.w}" data-k="w" data-e="${ei}" data-s="${si}" aria-label="Weight">
-        <span class="muted">×</span><input type="number" inputmode="numeric" value="${st.r}" data-k="r" data-e="${ei}" data-s="${si}" aria-label="Reps">
-        <button class="icon" data-dels="${ei}:${si}">−</button></div>`).join('')}
-      <button class="link" data-adds="${ei}">+ Add set</button></div>`).join('')}
+        <span class="muted center">×</span><input type="number" inputmode="numeric" value="${st.r}" data-k="r" data-e="${ei}" data-s="${si}" aria-label="Reps">
+        ${cardio ? '<span></span>' : `<select data-rir="${ei}:${si}" aria-label="Reps in reserve">${['', ...rirOpts()].map(v => `<option value="${v}" ${String(st.rir ?? '') === String(v) ? 'selected' : ''}>${v === '' ? '–' : v === 'failed' ? 'Fail' : v}</option>`).join('')}</select>`}
+        <button class="mini" data-dels="${ei}:${si}" aria-label="Remove set">−</button></div>`).join('')}
+      <button class="link small" data-adds="${ei}" style="margin-top:6px">+ Add set</button>
+      <input class="exnote" data-note="${ei}" value="${esc(e.note || '')}" placeholder="📝 Note on this exercise"></div>`; }).join('')}
     <button class="outline big" id="addEx">+ Add an exercise</button>
-    <div class="card"><label class="field" style="margin-top:0">Notes</label><textarea id="notes" rows="2">${esc(s.notes)}</textarea></div>
-    <div class="center" style="margin:8px 0 20px"><button class="link danger" id="del">Delete this session</button></div>`;
-  const rerender = () => { save(); render(); };
-  wireAiCard(s.id, () => sessionPrompt(s), r => { s.ai = r; }, REPORT_OPTS);
-  $('#back').onclick = $('#pastDone').onclick = () => { pastEditing = false; save(); render(); window.scrollTo(0, 0); };
-  $('#sdate').onchange = ev => { if (ev.target.value) { s.date = ev.target.value; save(); } };
-  $$('input[data-k]').forEach(i => i.oninput = ev => { s.entries[i.dataset.e].sets[i.dataset.s][i.dataset.k] = num(ev.target.value); save(); });
-  $$('[data-dels]').forEach(b => b.onclick = () => { const [a, c] = b.dataset.dels.split(':').map(Number); s.entries[a].sets.splice(c, 1); rerender(); });
-  $$('[data-adds]').forEach(b => b.onclick = () => { const e = s.entries[b.dataset.adds]; const p = e.sets[e.sets.length - 1] || { w: '', r: '' }; e.sets.push({ w: p.w, r: p.r }); rerender(); });
-  $$('[data-delex]').forEach(b => b.onclick = async () => { if (await ask('Remove this exercise from the session?', 'Remove')) { s.entries.splice(+b.dataset.delex, 1); rerender(); } });
-  $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [{ w: '', r: '' }] }); rerender(); });
-  $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
-  $('#del').onclick = async () => { if (await ask(`Delete ${s.dayName} on ${prettyDay(s.date)} for good? This can't be undone.`, 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); editingId = null; tab = 'history'; rerender(); } };
+    <label class="field">General notes</label><textarea id="notes" rows="2">${esc(d.notes || '')}</textarea>
+    <div class="center" style="margin:14px 0 20px"><button class="link danger" id="del">Delete this session</button></div>`;
+  $('#peSave').onclick = () => {
+    const i = data.sessions.findIndex(x => x.id === s.id); if (i >= 0) data.sessions[i] = d;
+    save(); toast('Changes saved'); closePastEdit(s.id);
+  };
+  $('#peCancel').onclick = async () => { if (changed() && !(await ask('Throw away the changes you made?', 'Discard changes'))) return; closePastEdit(s.id); };
+  $('#sdate').onchange = ev => { if (ev.target.value) d.date = ev.target.value; };
+  $$('input[data-k]').forEach(i => i.oninput = ev => { d.entries[i.dataset.e].sets[i.dataset.s][i.dataset.k] = num(ev.target.value); });
+  $$('[data-rir]').forEach(x => x.onchange = () => { const [a, c] = x.dataset.rir.split(':').map(Number); d.entries[a].sets[c].rir = x.value; });
+  $$('[data-note]').forEach(x => x.oninput = () => { const e = d.entries[+x.dataset.note]; if (x.value.trim()) e.note = x.value; else delete e.note; });
+  $$('[data-dels]').forEach(b => b.onclick = () => { const [a, c] = b.dataset.dels.split(':').map(Number); d.entries[a].sets.splice(c, 1); render(); });
+  $$('[data-adds]').forEach(b => b.onclick = () => { const e = d.entries[b.dataset.adds]; const q = e.sets[e.sets.length - 1] || { w: '', r: '' }; e.sets.push({ w: q.w, r: q.r, rir: '' }); render(); });
+  $$('[data-delex]').forEach(b => b.onclick = async () => { if (await ask(`Remove ${ex(d.entries[+b.dataset.delex].exId).name} from this session?`, 'Remove')) { d.entries.splice(+b.dataset.delex, 1); render(); } });
+  $('#addEx').onclick = () => openPicker('Add an exercise', id => { d.entries.push({ exId: id, sets: [{ w: '', r: '', rir: '' }] }); render(); });
+  $('#notes').oninput = ev => { d.notes = ev.target.value; };
+  $('#del').onclick = async () => { if (await ask(`Delete ${s.dayName} on ${prettyDay(s.date)} for good? This can't be undone.`, 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); save(); toast('Session deleted'); closePastEdit(null); } };
 }
 
 // ---------- AI coach ----------
@@ -2171,7 +2193,7 @@ function renderProgress() {
   $$('[data-hide]').forEach(b => b.onclick = () => { data.progHidden = [...new Set([...(data.progHidden || []), b.dataset.hide])]; save(); render(); toast('Card removed. Add it back at the bottom of Progress'); });
   $('#manageCards').onclick = openManageCards;
   if ($('#wkTarget')) $('#wkTarget').onclick = openWeekTarget;
-  $$('#sessCard [data-week]').forEach(r => r.onclick = () => { histWeek = r.dataset.week; tab = 'history'; render(); window.scrollTo(0, 0); });
+  $$('#sessCard [data-week]').forEach(r => r.onclick = () => { histWeek = histJump = r.dataset.week; tab = 'history'; window.scrollTo(0, 0); render(); });
   $$('[data-cmp]').forEach(b => b.onclick = ev => { ev.stopPropagation(); cmpType = b.dataset.cmp; render(); });
   $$('[data-cmpex], [data-bestex]').forEach(r => r.onclick = ev => { ev.stopPropagation(); progEx = r.dataset.cmpex || r.dataset.bestex; openExerciseChart(); });
   $$('.area').forEach(c => c.onclick = ev => {
@@ -2745,27 +2767,43 @@ function makeSortable(container, onDone, handle) {
 
 // ---------- History ----------
 let histWeek = null;   // set when you tap a week's bar on Progress
+const histOpen = new Set();   // sessions opened in the History list
+let histWeeksOpen = null;     // weeks unfolded in History (null = just the latest)
 function renderHistory() {
-  const all = finishedSessions(), list = histWeek ? all.filter(s => weekOf(s.date) === histWeek) : all;
+  const all = finishedSessions();
   if (!all.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div>`; return; }
-  $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1>` +
-    (histWeek ? `<div class="row" style="margin:4px 0 6px"><div class="grow"><b>Week of ${prettyDate(histWeek)}</b> <span class="muted">· ${list.length} session${list.length === 1 ? '' : 's'}</span></div><button class="chip" id="histAll">Show all ✕</button></div>` : '') +
-    list.map(s => `<div class="hswipe"><button class="swipe-x left" data-hdel="${s.id}" aria-label="Delete session">Delete</button><div class="pinner">
-    <div class="card" data-id="${s.id}" style="cursor:pointer">
-      <div class="row"><div class="grow"><div class="eyebrow">${prettyDay(s.date)}</div><h3>${esc(s.dayName)}</h3></div>
-        <div class="muted small" style="text-align:right">${workingCount(s)} sets${s.effort ? `<br>effort ${s.effort}/10` : ''}</div></div>
-      <ul class="hist-sets">${s.entries.map(e => `<li><b>${esc(ex(e.exId).name)}</b> <span class="muted">${esc(setsText(e.exId, e.sets))}</span></li>`).join('')}</ul>
-      ${s.notes ? `<div class="muted small" style="margin-top:6px">${esc(s.notes)}</div>` : ''}
-    </div></div></div>`).join('') + `<p class="muted small center">Tap a session to change it. Swipe right to delete it.</p>`;
+  const weeks = [...new Set(all.map(s => weekOf(s.date)))];
+  if (histWeek) { histWeeksOpen = new Set([histWeek]); histWeek = null; }
+  if (!histWeeksOpen) histWeeksOpen = new Set([weeks[0]]);
+  const fmt = n => Math.round(n).toLocaleString('en-GB');
+  const sessRow = s => { const open = histOpen.has(s.id), sc = s.ai ? splitScore(s.ai.text).score : null;
+    return `<div class="hswipe"><button class="swipe-x left" data-hdel="${s.id}" aria-label="Delete session">Delete</button><div class="pinner">
+    <div class="card hsess"><div class="row" data-hs="${s.id}" style="cursor:pointer">${dayIcon(activePlan().days.find(d => d.id === s.dayId) || { items: s.entries.map(e => ({ exId: e.exId, sets: working(e.sets).length })) })}
+      <div class="grow"><b>${esc(s.dayName)}</b><div class="muted small">${prettyDay(s.date)} · ${workingCount(s)} sets${liftVol(s) ? ' · ' + fmt(liftVol(s)) + data.unit : ''}</div></div>
+      ${sc !== null ? `<span class="hscore">${sc}/10</span>` : ''}<span class="muted chev">${open ? '⌃' : '⌄'}</span></div>
+      ${open ? `<div class="hopen">
+        <ul class="hist-sets" style="margin:0">${s.entries.map(e => `<li><b>${esc(ex(e.exId).name)}</b>${working(e.sets).some(st => st.pb) ? ' <span class="lime tiny">★</span>' : ''}<div class="muted small">${working(e.sets).length ? esc(setsText(e.exId, e.sets)) : 'no sets'}</div>${e.note ? `<div class="muted tiny">📝 ${esc(e.note)}</div>` : ''}</li>`).join('')}</ul>
+        ${s.notes ? `<div class="muted small" style="margin-top:6px">${esc(s.notes)}</div>` : ''}
+        <div class="row" style="margin-top:10px"><button class="outline grow" data-hedit="${s.id}">✎&nbsp; Edit</button><button class="outline grow" data-hrep="${s.id}">✦&nbsp; ${s.ai ? 'Report' : 'AI report'}</button></div>
+      </div>` : ''}</div></div></div>`; };
+  $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1>
+    <div class="muted tiny">Tap a week to open it, and a session to see it. Swipe a session right to delete it.</div>` +
+    weeks.map(w => { const ss = all.filter(s => weekOf(s.date) === w), open = histWeeksOpen.has(w), v = ss.reduce((t, s) => t + liftVol(s), 0);
+      return `<div class="hweek ${open ? 'open' : ''}" data-hw="${w}"><div class="grow"><b>Week of ${prettyDate(w)}</b><div class="muted small">${ss.length} session${ss.length === 1 ? '' : 's'}${v ? ' · ' + fmt(v) + data.unit + ' lifted' : ''}</div></div><span class="muted chev">›</span></div>
+        ${open ? ss.map(sessRow).join('') : ''}`; }).join('') + '<div style="height:20px"></div>';
   $$('.hswipe > .pinner').forEach(el => swipeReveal(el, 96, 'right'));
+  $$('[data-hw]').forEach(el => el.onclick = () => { const w = el.dataset.hw; histWeeksOpen.has(w) ? histWeeksOpen.delete(w) : histWeeksOpen.add(w); render(); });
+  $$('[data-hs]').forEach(el => el.onclick = () => { const id = el.dataset.hs; histOpen.has(id) ? histOpen.delete(id) : histOpen.add(id); render(); });
+  $$('[data-hedit]').forEach(b => b.onclick = () => { editingId = b.dataset.hedit; pastFor = editingId; pastEditing = true; pastDraft = null; tab = 'gym'; render(); window.scrollTo(0, 0); });
+  $$('[data-hrep]').forEach(b => b.onclick = () => { editingId = b.dataset.hrep; pastFor = null; tab = 'gym'; render(); window.scrollTo(0, 0); });
   $$('[data-hdel]').forEach(b => b.onclick = async () => {
     const x = data.sessions.find(q => q.id === b.dataset.hdel); if (!x) return;
     if (!(await ask(`Delete ${x.dayName} on ${prettyDay(x.date)} for good? This can't be undone.`, 'Delete session'))) { render(); return; }
     data.sessions = data.sessions.filter(q => q.id !== x.id); save(); render(); toast('Session deleted');
   });
-  $$('[data-id]').forEach(el => el.onclick = () => { editingId = el.dataset.id; tab = 'gym'; render(); window.scrollTo(0, 0); });
-  if ($('#histAll')) $('#histAll').onclick = () => { histWeek = null; render(); };
+  if (histJump) { const el = $(`[data-hw="${histJump}"]`); histJump = null; if (el) el.scrollIntoView({ block: 'start' }); }
 }
+let histJump = null;
 
 // ---------- Plan ----------
 // Which saved plan the Plan tab is showing (null = the one in use). Looking at a plan doesn't switch to it.
