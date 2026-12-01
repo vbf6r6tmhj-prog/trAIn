@@ -247,6 +247,10 @@
   .pday.dragging, .plan-ex.dragging { position: relative; z-index: 20; transition: none; }
   .pday.dragging > .card { box-shadow: 0 16px 40px rgba(0,0,0,.55); border-color: var(--lime); }
   .plan-ex.dragging { background: var(--card); box-shadow: 0 10px 30px rgba(0,0,0,.5); border-radius: 10px; }
+  .sfold > h3 { display: flex; align-items: center; cursor: pointer; margin: 0; }
+  .sfold .chev { transition: transform .2s; } .sfold.open .chev { transform: rotate(90deg); }
+  .sfold > .sbody { display: none; margin-top: 8px; } .sfold.open > .sbody { display: block; }
+  #prGoals, #prNotes { resize: none; overflow: hidden; min-height: 48px; }
   .pcard.dragging { position: relative; z-index: 20; transition: none; }
   .pcard.dragging > .card { box-shadow: 0 16px 40px rgba(0,0,0,.55); border-color: var(--lime); transform: scale(1.02); }
   .toggle { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
@@ -1054,7 +1058,7 @@ function renderGym() {
     const ord = k > 0 ? [...keys.slice(k), ...keys.slice(0, k)] : keys;
     plan.days = ord.map(id => plan.days.find(d => d.id === id)).filter(Boolean); save(); render(); });
   if ($('#backupNag')) $('#backupNag').onclick = backupNow;
-  if ($('#aboutNag')) $('#aboutNag').onclick = () => { tab = 'settings'; settingsTab = 'general'; render(); setTimeout(() => { const el = $('#prName'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); };
+  if ($('#aboutNag')) $('#aboutNag').onclick = () => { tab = 'settings'; settingsTab = 'general'; setOpen.add('About you'); render(); setTimeout(() => { const el = $('#prName'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); };
   if ($('#resume')) {
     // swipe left to show ✕ (delete), tap to resume
     const r = $('#resume'), W = 84; let x0 = null, y0 = 0, dx = 0, open = false, moved = false;
@@ -3016,6 +3020,23 @@ function wireRestWin() {
 // Which Settings tab is showing
 let settingsTab = 'general';
 const SET_TABS = [['general', 'General'], ['ai', '✦ AI'], ['data', 'Import and backup']];
+const setOpen = new Set();   // Settings cards that are unfolded (by title)
+// All logged sets as a CSV spreadsheet, handed to the share sheet (Save to Files) or downloaded
+async function exportCsv() {
+  const q = v => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const rows = [['Date', 'Session', 'Exercise', 'Muscle', 'Set', 'Weight (' + data.unit + ')', 'Reps or minutes', 'Reps in reserve', 'Exercise note', 'Session notes']];
+  [...finishedSessions()].reverse().forEach(x => x.entries.forEach(e => { const xe = ex(e.exId); let n = 0;
+    working(e.sets).forEach(st => rows.push([x.date, x.dayName, xe.name, xe.muscle, ++n, xe.type === 'cardio' ? '' : (st.w || 0), st.r || 0, st.rir == null ? '' : st.rir, e.note || '', n === 1 ? x.notes || '' : '']));
+  }));
+  if (rows.length === 1) return toast('Nothing logged yet');
+  const text = rows.map(r => r.map(q).join(',')).join('\n'), name = `trAIn-workouts-${todayStr()}.csv`;
+  let file = null; try { file = new File([text], name, { type: 'text/csv' }); } catch (e) {}
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'trAIn workouts' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Spreadsheet downloaded');
+}
 function renderSettings() {
   $('#app').innerHTML = `<h1 style="margin-top:16px">Settings<span class="dot">.</span></h1>
     <div class="ptabs">${SET_TABS.map(([id, name]) => `<button class="chip ${id === settingsTab ? 'on' : ''}" data-stab="${id}">${name}</button>`).join('')}</div>
@@ -3056,6 +3077,10 @@ function renderSettings() {
       <div class="row"><button class="primary grow" id="exp">Back up now</button><button class="grow outline" id="imp">Restore backup</button></div>
       <p class="muted tiny" style="margin-top:8px">To restore, tap Restore backup and pick the file from iCloud Drive. This also moves your workouts to a new phone.</p>
       <input type="file" id="file" accept=".json,application/json" hidden></div>
+    <div class="card"><h3>Export workouts</h3>
+      <p class="muted small">Every set you've logged as a spreadsheet file (CSV), for Excel, Numbers or Google Sheets. One row per set: date, session, exercise, weight, reps, reps in reserve and notes.</p>
+      <button class="primary big" id="csvGo">Export as a spreadsheet</button>
+      <p class="muted tiny" style="margin-top:8px">To keep a full copy you can restore into the app, use Back up now instead.</p></div>
     <div class="card"><h3>Import past workouts</h3>
       <p class="muted small">Paste workout history that Claude has prepared for you, or pick the file. Sessions you already have are skipped, so importing twice is safe.</p>
       <textarea id="impText" rows="3" placeholder="Paste here"></textarea>
@@ -3067,6 +3092,18 @@ function renderSettings() {
   $$('[data-stab]').forEach(b => b.onclick = () => { settingsTab = b.dataset.stab;
     $$('[data-stab]').forEach(x => x.classList.toggle('on', x === b)); $$('[data-spane]').forEach(x => x.hidden = x.dataset.spane !== settingsTab); window.scrollTo(0, 0); });
   $('#unit').value = data.unit; wireRestWin();
+  // Each card folds: the title row opens and closes it
+  $$('[data-spane] > .card').forEach(card => {
+    const h = $('h3', card), key = h.textContent.trim(), body = document.createElement('div');
+    body.className = 'sbody'; while (h.nextSibling) body.appendChild(h.nextSibling); card.appendChild(body);
+    card.classList.add('sfold'); if (setOpen.has(key)) card.classList.add('open');
+    h.innerHTML = `<span class="grow">${h.innerHTML}</span><span class="muted chev">›</span>`;
+    h.onclick = () => { card.classList.toggle('open'); card.classList.contains('open') ? setOpen.add(key) : setOpen.delete(key); fitBoxes(); };
+  });
+  // About you boxes grow with the text
+  const fitBoxes = () => $$('#prGoals, #prNotes').forEach(t => { t.style.height = 'auto'; if (t.scrollHeight) t.style.height = (t.scrollHeight + 2) + 'px'; });
+  $$('#prGoals, #prNotes').forEach(t => t.addEventListener('input', fitBoxes)); fitBoxes();
+  $('#csvGo').onclick = exportCsv;
   if ($('#aiSave')) $('#aiSave').onclick = () => { const k = $('#aiKey').value.trim(); if (!/^sk-ant-/.test(k)) return toast('That doesn’t look like a key. It should start sk-ant-'); try { localStorage.setItem(AI_KEY, k); } catch (e) {} toast('Key saved'); render(); };
   const setAuto = (k, v) => { data.aiAuto = data.aiAuto || {}; data.aiAuto[k] = v; save(); toast(v ? 'Turned on' : 'Turned off'); };
   $('#autoSess').onchange = e => setAuto('session', e.target.checked);
