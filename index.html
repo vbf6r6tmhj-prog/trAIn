@@ -210,6 +210,7 @@
   ol.steps li { margin: 8px 0; }
   .sesscard { display: flex; align-items: center; gap: 12px; cursor: pointer; padding: 16px 18px; margin: 10px 0; }
   .sesscard h2 { margin: 0; }
+  .dayicon { flex: none; width: 40px; height: 48px; display: block; }
   .bestrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 15px; }
   .bestrow .lime { color: var(--lime); }
   .tag.pb { color: var(--lime); border-color: var(--lime); }
@@ -1019,7 +1020,7 @@ function renderGym() {
       const last = finishedSessions().find(s => s.dayId === d.id);
       const isSug = i === 0 && sug;
       return `<div class="pcard" data-pk="${d.id}"><div class="card sesscard ${isSug ? 'hi' : ''}" data-start="${d.id}">
-        <h2 class="grow">${esc(d.name)}</h2>
+        ${dayIcon(d)}<h2 class="grow">${esc(d.name)}</h2>
         ${isSug ? '<span class="lime small">Up next</span>' : doneThisWeek.has(d.id) ? '<span class="muted small">✓ this week</span>' : ''}
         <span class="muted chev">›</span>
       </div></div>`; }).join('')}</div>
@@ -1994,6 +1995,24 @@ let progEx = null, progMetric = 'top', openArea = null;
 const e1rm = (w, r) => (+w || 0) * (1 + (+r || 0) / 30);  // Epley estimate
 const weekOf = date => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dstr(d); };
 const fmtKg = v => (Math.round(v * 10) / 10) + data.unit;
+// Small body picture for a session: the areas it trains light up (a heart for a cardio-only day)
+function dayIcon(d) {
+  const sets = {}; let total = 0, cardio = 0;
+  (d.items || []).forEach(it => { const x = ex(it.exId); if (!x) return; const n = +it.sets || 1;
+    if (x.type === 'cardio' || x.muscle === 'Cardio') { cardio += n; return; }
+    const a = AREAS.find(a => a.muscles.includes(x.muscle)); if (a) { sets[a.name] = (sets[a.name] || 0) + n; total += n; } });
+  const ON = 'var(--lime)', OFF = '#3a4235';
+  if (!total) return `<svg class="dayicon" viewBox="0 0 40 48" aria-hidden="true"><path d="M20 38 C8 29 5 22 5 17 a7.5 7.5 0 0 1 15-2 a7.5 7.5 0 0 1 15 2 c0 5-3 12-15 21z" fill="${cardio ? '#ff8a7a' : OFF}"/></svg>`;
+  const on = k => (sets[k] || 0) / total >= 0.12 ? ON : OFF;
+  return `<svg class="dayicon" viewBox="0 0 40 48" aria-hidden="true">
+    <circle cx="20" cy="5" r="4" fill="${OFF}"/>
+    <rect x="13" y="10.5" width="14" height="15" rx="3" fill="${sets.Chest || sets.Back ? (on('Chest') === ON || on('Back') === ON ? ON : OFF) : OFF}"/>
+    <circle cx="10.5" cy="12.5" r="3.2" fill="${on('Shoulders')}"/><circle cx="29.5" cy="12.5" r="3.2" fill="${on('Shoulders')}"/>
+    <rect x="6" y="16" width="4.5" height="13" rx="2.2" fill="${on('Arms')}"/><rect x="29.5" y="16" width="4.5" height="13" rx="2.2" fill="${on('Arms')}"/>
+    <rect x="13.5" y="27" width="5.5" height="19" rx="2.5" fill="${on('Legs')}"/><rect x="21" y="27" width="5.5" height="19" rx="2.5" fill="${on('Legs')}"/>
+    ${cardio ? `<path d="M33 41 c-3-2.2-4-4-4-5.2a2 2 0 0 1 4-.6a2 2 0 0 1 4 .6c0 1.2-1 3-4 5.2z" fill="#ff8a7a"/>` : ''}
+  </svg>`;
+}
 const AREAS = [
   { name: 'Chest', muscles: ['Chest'] },
   { name: 'Back', muscles: ['Back'] },
