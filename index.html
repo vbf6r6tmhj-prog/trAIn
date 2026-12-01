@@ -1072,7 +1072,8 @@ setInterval(() => {
   const r = document.getElementById('tRest'), box = document.getElementById('tRestBox');
   r.textContent = s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'; r.classList.toggle('long', r.textContent.length > 5); box.className = restClass(s);
 }, 1000);
-let exNoteOpen = null;   // the exercise entry whose note box is open (others show a folded note line)
+let exNoteOpen = null;
+let moreSetsFor = null;   // the exercise where "Add another set" was tapped (after 3 sets the set box folds away)   // the exercise entry whose note box is open (others show a folded note line)
 // Change a logged set in its own sheet: weight, reps, reps in reserve; or delete it
 function openSetEdit(s, e, si) {
   const st = e.sets[si]; if (!st) return;
@@ -1141,6 +1142,8 @@ function renderLogging(s) {
       ${swap ? `<div class="lasttime">Last time (${prettyDate(swap.date)}) you did <b>${esc(ex(swap.exId).name)}</b> instead: ${esc(setsText(swap.exId, swap.sets))}<br><button class="link" id="reswap">Do ${esc(ex(swap.exId).name)} again</button></div>` : ''}
       ${en.sets.length ? `<div style="margin-top:10px">${en.sets.map((st, si) => { if (!st.warm) workN++; return `<div class="sswipe"><button class="swipe-x" data-sdel="${si}" aria-label="Delete set">Delete</button><div class="pinner"><div class="logged" data-edit="${si}">
           <span class="n">${st.warm ? 'W' : 'Set ' + workN}</span><span>${esc(setText(en.exId, st))}${st.warm ? '<span class="tag">warm-up</span>' : ''}${st.pb ? '<span class="tag pb">★ new best</span>' : ''}</span><span class="muted">✎</span></div></div></div>`; }).join('')}<div class="muted tiny" style="margin-top:6px">Tap a set to change it. Swipe left to delete.</div></div>` : ''}
+      ${working(en.sets).length >= 3 && moreSetsFor !== en ? `<button class="link small" id="moreSet" style="margin-top:12px">+ Add another set</button>` : ''}
+      <div ${working(en.sets).length >= 3 && moreSetsFor !== en ? 'hidden' : ''}>
       <div class="row" style="margin-top:16px"><h3 class="grow">${draft.editIndex !== null ? 'Edit set' : 'Set ' + (working(en.sets).length + 1)}</h3>
 </div>
       <div class="row" style="margin-top:14px;align-items:flex-start">
@@ -1153,7 +1156,8 @@ function renderLogging(s) {
         <select id="rir" style="width:auto">${['', ...rirOpts()].map(v => `<option value="${v}" ${String(draft.rir) === String(v) ? 'selected' : ''}>${v === '' ? 'Not recorded' : v === 'failed' ? 'Failed' : v}</option>`).join('')}</select></div>`}
       <button class="primary big" id="log" style="margin-top:16px">✓&nbsp; ${draft.editIndex !== null ? 'Save set' : 'Log set'}</button>
       ${draft.editIndex !== null ? `<div class="row" style="margin-top:8px"><button class="grow outline" id="cancelEdit">Cancel</button><button class="grow outline danger" id="delSet">Delete set</button></div>` : ''}
-      ${draft.editIndex === null ? `<button class="outline big" id="finEx" style="margin-top:10px">${en.sets.length ? '✓&nbsp; Finish exercise' : 'Skip this exercise'}</button>` : ''}
+      </div>
+      ${draft.editIndex === null ? `<button class="blue big" id="finEx" style="margin-top:12px">${en.sets.length ? '✓&nbsp; Finish exercise' : 'Skip this exercise'}</button>` : ''}
     </div>`;
   };
   const since = Date.now() - (s.startedAt || Date.now());
@@ -1200,6 +1204,7 @@ function renderLogging(s) {
   $('#discard').onclick = async () => { if (await ask('Delete this whole session? Nothing from it will be saved.', 'Delete session')) { data.current = null; draft = null; rerender(); } };
   if (!e) return;
   $('#quickSwap').onclick = () => openQuickSwap(s, fi);
+  if ($('#moreSet')) $('#moreSet').onclick = () => { moreSetsFor = e; render(); const l = $('#log'); if (l) l.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   if ($('#finEx')) $('#finEx').onclick = () => {
     e.done = true; draft = null;
     const next = s.entries.findIndex(en => !en.done);
