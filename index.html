@@ -240,6 +240,16 @@
   .exsum { margin-top: 6px; line-height: 1.5; }
   .excard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 10px 0; }
   .excard.open { border-color: #4b5a37; background: linear-gradient(180deg, #232b1f, #1b1f1b); }
+  #exlist { position: relative; }
+  .excard.swiping { position: relative; z-index: 2; touch-action: pan-y; }
+  .excard.swipeok { transition: transform .2s; }
+  .finback { position: absolute; left: 0; right: 0; z-index: 1; border-radius: 16px; background: #1d3550; color: #9fcbff; display: flex; align-items: center; padding-left: 20px; font-weight: 700; font-size: 16px; transition: background .15s, color .15s; pointer-events: none; }
+  .finback.go { background: #2f7fd6; color: #fff; }
+  .slidefin { position: relative; height: 60px; border-radius: 30px; background: #1d3550; margin-top: 6px; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .slidefin .sftext { position: absolute; inset: 0; display: grid; place-items: center; color: #9fcbff; font-weight: 700; font-size: 16px; padding-left: 40px; }
+  .slidefin .sffill { position: absolute; left: 0; top: 0; bottom: 0; background: #2f7fd6; border-radius: 30px; }
+  .slidefin .sfknob { position: absolute; left: 4px; top: 4px; width: 52px; height: 52px; border-radius: 50%; background: #2f7fd6; color: #fff; display: grid; place-items: center; font-size: 24px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .slidefin.back .sfknob, .slidefin.back .sffill { transition: transform .25s, width .25s; }
   .excard.dragging { box-shadow: 0 10px 30px rgba(0,0,0,.5); position: relative; z-index: 5; }
   .exhead { display: flex; align-items: center; gap: 12px; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .exnum { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-size: 14px; color: var(--muted); flex: none; }
@@ -1241,6 +1251,59 @@ function openSetEdit(s, e, si) {
     };
   });
 }
+function finishExercise(s, en) {
+  en.done = true; draft = null;
+  const next = s.entries.findIndex(q => !q.done);
+  s.focus = -1; save(); render(); toast(next < 0 ? 'All exercises done' : `${ex(en.exId).name} done ✓`);
+  try { navigator.vibrate && navigator.vibrate(30); } catch (er) {}
+  if (next < 0) { const f = $('#finish'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+// Swipe a card right: a blue "Finish" strip shows behind it; let go past a third of the way to finish
+function swipeToFinish(card, onDone) {
+  let x0 = null, y0 = 0, dx = 0, moved = false, back = null, armed = false;
+  card.classList.add('swiping');
+  const clear = () => { card.style.transform = ''; if (back) { back.remove(); back = null; } };
+  card.addEventListener('pointerdown', ev => {
+    if (ev.target.closest('input,select,textarea,.sswipe,.stepper,.chip')) return;
+    x0 = ev.clientX; y0 = ev.clientY; dx = 0; moved = false; armed = false; card.classList.remove('swipeok');
+  });
+  card.addEventListener('pointermove', ev => {
+    if (x0 === null || document.body.classList.contains('sorting')) return; const d = ev.clientX - x0;
+    if (!moved && Math.abs(d) < 10) return;
+    if (!moved && (Math.abs(ev.clientY - y0) > Math.abs(d) || d < 0)) { x0 = null; return; }
+    if (!moved) { moved = true; back = document.createElement('div'); back.className = 'finback'; back.textContent = '✓  Finish';
+      back.style.top = card.offsetTop + 'px'; back.style.height = card.offsetHeight + 'px'; card.parentNode.insertBefore(back, card); }
+    dx = Math.max(0, d); card.style.transform = `translateX(${dx}px)`;
+    const go = dx > card.offsetWidth * 0.35;
+    if (go !== armed) { armed = go; back.classList.toggle('go', go); if (go) try { navigator.vibrate && navigator.vibrate(15); } catch (er) {} }
+  });
+  const end = () => {
+    if (x0 === null) return; x0 = null; if (!moved) return;
+    card.classList.add('swipeok');
+    if (armed) { card.style.transform = `translateX(${card.offsetWidth}px)`; setTimeout(() => { clear(); onDone(); }, 180); }
+    else { card.style.transform = ''; setTimeout(() => { if (back) { back.remove(); back = null; } }, 200); }
+  };
+  card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
+  card.addEventListener('click', ev => { if (moved) { moved = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+}
+// Slide the round button along the bar to the end to finish the session
+function slideToFinish(bar, onDone) {
+  const knob = $('.sfknob', bar), fill = $('.sffill', bar), text = $('.sftext', bar);
+  let x0 = null, max = 0, pos = 0;
+  const put = v => { pos = v; knob.style.transform = `translateX(${v}px)`; fill.style.width = (v ? v + 56 : 0) + 'px'; text.style.opacity = String(Math.max(0, 1 - v / (max * 0.6))); };
+  const reset = () => { bar.classList.add('back'); put(0); setTimeout(() => bar.classList.remove('back'), 260); };
+  bar.addEventListener('pointerdown', ev => {
+    const k = knob.getBoundingClientRect(); if (ev.clientX > k.right + 20) { toast('Slide the button to the right to finish'); return; }
+    x0 = ev.clientX - pos; max = bar.offsetWidth - 60; bar.classList.remove('back'); try { bar.setPointerCapture(ev.pointerId); } catch (er) {}
+  });
+  bar.addEventListener('pointermove', ev => { if (x0 === null) return; put(Math.max(0, Math.min(max, ev.clientX - x0))); });
+  const end = async () => {
+    if (x0 === null) return; x0 = null;
+    if (pos >= max * 0.9) { put(max); try { navigator.vibrate && navigator.vibrate(30); } catch (er) {} if (!(await onDone())) reset(); }
+    else { if (pos < 6) toast('Slide the button to the right to finish'); reset(); }
+  };
+  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+}
 function renderLogging(s) {
   if (s.focus == null || s.focus >= s.entries.length) s.focus = -1;
   const fi = s.focus;
@@ -1295,7 +1358,7 @@ function renderLogging(s) {
       <button class="primary big" id="log" style="margin-top:16px">✓&nbsp; ${draft.editIndex !== null ? 'Save set' : 'Log set'}</button>
       ${draft.editIndex !== null ? `<div class="row" style="margin-top:8px"><button class="grow outline" id="cancelEdit">Cancel</button><button class="grow outline danger" id="delSet">Delete set</button></div>` : ''}
       </div>
-      ${draft.editIndex === null && en.sets.length ? `<button class="blue big" id="finEx" style="margin-top:12px">✓&nbsp; Finish exercise</button>` : ''}
+      ${draft.editIndex === null && en.sets.length ? `<button class="blue big" id="finEx" style="margin-top:12px">✓&nbsp; Finish exercise</button><div class="muted tiny center" style="margin-top:6px">Or swipe the exercise right to finish it</div>` : ''}
     </div>`;
   };
   const since = Date.now() - (s.startedAt || Date.now());
@@ -1311,7 +1374,7 @@ function renderLogging(s) {
     <button class="outline big" id="addEx" style="margin-top:4px">+ Add an exercise</button>
     <div class="card"><label class="field" for="notes" style="margin-top:0">General notes</label>
       <textarea id="notes" rows="2" placeholder="How did it feel? Any changes?">${esc(s.notes)}</textarea></div>
-    <button class="blue big" id="finish" style="margin-top:6px">Finish session</button>
+    <div class="slidefin" id="finish"><div class="sffill"></div><div class="sftext">Slide to finish session</div><div class="sfknob">›</div></div>
     ${allDone || !s.entries.length ? '' : `<div class="muted tiny center" style="margin-top:6px">${s.entries.length - done} exercise${s.entries.length - done === 1 ? '' : 's'} not finished yet</div>`}
     <div class="center" style="margin:8px 0 20px"><button class="link danger" id="discard">Delete this session</button></div>`;
 
@@ -1336,19 +1399,23 @@ function renderLogging(s) {
   }, '.exhead');
   $$('[data-addsug]').forEach(b => b.onclick = () => { const a = adds.find(x => x.exId === b.dataset.addsug); s.entries.push({ exId: a.exId, sets: [], coachAim: a.text }); openAt(s.entries.length - 1); });
   $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [] }); openAt(s.entries.length - 1); });
-  $('#finish').onclick = () => openFinish(s);
+  slideToFinish($('#finish'), async () => {
+    if (!workingCount(s) && !(await ask('No sets are logged. Save it anyway?', 'Save it', false))) return false;
+    finishSession(s); return true;
+  });
+  // Swipe an exercise right to finish it (once it has a set logged). Swipe left still means delete elsewhere.
+  $$('#exlist > .excard').forEach(card => {
+    const en = s.entries[+card.dataset.pk];
+    if (!en || en.done || !en.sets.length || (card.id === 'openex' && draft && draft.editIndex !== null)) return;
+    swipeToFinish(card, () => finishExercise(s, en));
+  });
   if ($('#startWk')) $('#startWk').onclick = () => { s.startedAt = Date.now(); rerender(); toast('Workout started'); };
   $('#notes').oninput = ev => { s.notes = ev.target.value; save(); };
   $('#discard').onclick = async () => { if (await ask('Delete this whole session? Nothing from it will be saved.', 'Delete session')) { data.current = null; draft = null; rerender(); } };
   if (!e) return;
   $('#quickSwap').onclick = () => openQuickSwap(s, fi);
   if ($('#moreSet')) $('#moreSet').onclick = () => { moreSetsFor = e; render(); const l = $('#log'); if (l) l.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
-  if ($('#finEx')) $('#finEx').onclick = () => {
-    e.done = true; draft = null;
-    const next = s.entries.findIndex(en => !en.done);
-    s.focus = -1; rerender(); toast(next < 0 ? 'All exercises done' : `${x.name} done ✓`);
-    if (next < 0) { const f = $('#finish'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-  };
+  if ($('#finEx')) $('#finEx').onclick = () => finishExercise(s, e);
   if ($('#exNoteBtn')) $('#exNoteBtn').onclick = () => { exNoteOpen = e; render(); const t = $('#exNote'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } };
   if ($('#exNote')) $('#exNote').oninput = ev => { if (ev.target.value.trim()) e.note = ev.target.value; else delete e.note; save(); };
   $('#rmEx').onclick = async () => { if (e.sets.length && !(await ask(`${x.name} has logged sets. Remove it anyway?`, 'Remove'))) return; s.entries.splice(fi, 1); s.focus = -1; draft = null; rerender(); toast('Exercise removed'); };
@@ -2256,25 +2323,14 @@ function newExerciseForm(name, muscle, done) {
   });
 }
 
-function openFinish(s) {
-  const n = workingCount(s);
-  sheet(`<h2>Finish ${esc(s.dayName)}?</h2>
-    <p class="muted">${n} working set${n === 1 ? '' : 's'} logged across ${s.entries.filter(e => e.sets.length).length} exercise(s).</p>
-    <label class="field">How hard did it feel overall? (1 = easy, 10 = everything I had)</label>
-    <div class="effort">${[1,2,3,4,5,6,7,8,9,10].map(v => `<button class="chip ${s.effort === v ? 'on' : ''}" data-eff="${v}">${v}</button>`).join('')}</div>
-    <div class="row" style="margin-top:18px"><button class="grow outline" data-x>Not yet</button><button class="primary grow" data-ok>Yes, finish</button></div>`, el => {
-    $$('[data-eff]', el).forEach(b => b.onclick = () => { s.effort = +b.dataset.eff; $$('[data-eff]', el).forEach(x => x.classList.toggle('on', x === b)); save(); });
-    $('[data-x]', el).onclick = closeSheet;
-    $('[data-ok]', el).onclick = async () => {
-      if (!n && !(await ask('No sets are logged. Save it anyway?', 'Save it', false))) return openFinish(s);
-      s.entries = s.entries.filter(e => e.sets.length);
-      delete s.open; delete s.focus; delete s.restFrom; delete s.restEx; s.endedAt = Date.now(); s.finished = true; s.autoReport = true;
-      data.sessions.push(s); data.current = null; draft = null; save(); closeSheet();
-      tab = 'gym'; editingId = null; render(); window.scrollTo(0, 0);
-      openSummary(s);
-      autoReports();
-    };
-  });
+// Sliding the bar is the confirmation, so the session saves straight away; the 1-10 rating is on the wrap-up
+function finishSession(s) {
+  s.entries = s.entries.filter(e => e.sets.length);
+  delete s.open; delete s.focus; delete s.restFrom; delete s.restEx; s.endedAt = Date.now(); s.finished = true; s.autoReport = true;
+  data.sessions.push(s); data.current = null; draft = null; save();
+  tab = 'gym'; editingId = null; render(); window.scrollTo(0, 0);
+  openSummary(s);
+  autoReports();
 }
 
 // Wrap-up after saving a session: week count, new bests, total lifted vs last time (no AI)
@@ -2310,8 +2366,11 @@ function openSummary(s) {
       <div class="bestrow"><span class="grow">This week</span><b>${inWeek} of ${target} sessions</b></div>
     </div>` : ''}
     ${aiKey() && !(data.aiAuto || {}).session ? `<button class="primary big" data-rep style="margin-top:6px">Write the AI report</button><div class="muted tiny center" style="margin-top:4px">Uses a little AI credit. Keep the app open while it writes.</div>` : ''}
-    <button class="outline big" data-view style="margin-top:8px">See the session</button>
+    <label class="field">How hard did it feel overall? <span class="muted">(optional, 1 = easy, 10 = everything I had)</span></label>
+    <div class="effort">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button class="chip ${s.effort === n ? 'on' : ''}" data-eff="${n}">${n}</button>`).join('')}</div>
+    <button class="outline big" data-view style="margin-top:12px">See the session</button>
     <button class="outline big" data-ok style="margin-top:8px">Done</button>`, el => {
+    $$('[data-eff]', el).forEach(b => b.onclick = () => { s.effort = s.effort === +b.dataset.eff ? null : +b.dataset.eff; $$('[data-eff]', el).forEach(x => x.classList.toggle('on', +x.dataset.eff === s.effort)); save(); });
     $('[data-ok]', el).onclick = closeSheet;
     if ($('[data-rep]', el)) $('[data-rep]', el).onclick = () => { closeSheet(); editingId = s.id; render(); window.scrollTo(0, 0); const b = $(`[data-ai-go="${s.id}"]`); if (b) b.click(); };
     $('[data-view]', el).onclick = () => { closeSheet(); editingId = s.id; render(); window.scrollTo(0, 0); };
