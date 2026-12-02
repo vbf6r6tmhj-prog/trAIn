@@ -280,11 +280,12 @@
   .toggle { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
   .toggle input { width: 22px; height: 22px; accent-color: var(--lime); flex: none; margin: 0; }
   .empty { text-align: center; color: var(--muted); padding: 32px 0; }
-  .toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 30; }
   .toast.show { opacity: .95; }
   label.field { display: block; margin: 12px 0 6px; font-size: 14px; color: var(--muted); }
   /* Sheets */
-  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 25; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet.tall { height: 85vh; }
   .sheet { background: var(--card); width: 100%; max-width: 640px; max-height: 85vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .pick { display: block; width: 100%; text-align: left; background: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 14px 4px; }
   .group { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 16px 0 4px; }
@@ -336,7 +337,7 @@ const EXTRA_EXERCISES = [
   ['Deadlift', 'Back'], ['Chin-ups', 'Back'], ['Assisted pull-up', 'Back'], ['Seated cable row', 'Back'], ['Chest-supported row', 'Back'],
   ['T-bar row', 'Back'], ['Straight-arm pulldown', 'Back'], ['Back extension', 'Back'], ['Shrugs', 'Back'],
   ['Arnold press', 'Shoulders'], ['Front raise', 'Shoulders'], ['Face pull', 'Shoulders'], ['Rear delt machine', 'Shoulders'],
-  ['Barbell curl', 'Biceps'], ['Dumbbell curl', 'Biceps'], ['Cable curl', 'Biceps'], ['Machine preacher curl', 'Biceps'], ['Concentration curl', 'Biceps'],
+  ['Barbell curl', 'Biceps'], ['Dumbbell curl', 'Biceps'], ['Cable curl', 'Biceps'], ['Machine preacher curl', 'Biceps'], ['Concentration curl', 'Biceps'], ['Single-arm dumbbell preacher curl', 'Biceps'],
   ['Skull crushers', 'Triceps'], ['Close-grip bench press', 'Triceps'], ['Overhead dumbbell extension', 'Triceps'], ['Tricep kickback', 'Triceps'],
   ['Hack squat', 'Quads'], ['Front squat', 'Quads'], ['Goblet squat', 'Quads'], ['Smith machine squat', 'Quads'], ['Bulgarian split squat', 'Quads'], ['Walking lunges', 'Quads'],
   ['Lying leg curl', 'Hamstrings'], ['Seated leg curl', 'Hamstrings'], ['Nordic curl', 'Hamstrings'],
@@ -429,6 +430,19 @@ function wideFlyFix2(d) {
   }
   d.wideFlyFix2 = true; return d;
 }
+// One-time fix (2 Dec 2026): that day's single-arm preacher curls were logged under an EZ-bar curl with a note.
+// Moves the EZ-bar entry whose note mentions single arm / preacher (or the only EZ-bar entry that day) to the new exercise.
+function preacherFix(d) {
+  if (d.preacherFix) return d;
+  const n = d.exercises.find(x => x.name === 'Single-arm dumbbell preacher curl');
+  const ez = d.exercises.filter(x => /^ez-?bar/i.test(x.name)).map(x => x.id);
+  if (n) [...(d.sessions || []), ...(d.current ? [d.current] : [])].filter(x => x.date === '2026-12-02').forEach(x => {
+    const cands = x.entries.filter(e => ez.includes(e.exId));
+    const noted = cands.filter(e => /single|one[- ]?arm|1[- ]?arm|preacher/i.test(e.note || ''));
+    (noted.length ? noted : cands.length === 1 ? cands : []).forEach(e => { e.exId = n.id; });
+  });
+  d.preacherFix = true; return d;
+}
 function rirToRanges(d) {
   if (d.rirRanges) return d;
   const fix = st => { if (st.rir === '' || st.rir == null || rirOpts().includes(st.rir)) return; const n = st.rir === '5+' ? 5 : +st.rir; st.rir = n <= 0 ? '0-1' : n === 1 ? '1-2' : '2-3'; };
@@ -438,7 +452,7 @@ function rirToRanges(d) {
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d && d.version === 2) { const u = wideFlyFix2(wideFlyFix(rirToRanges(addLibrary(upgradePlan(d))))); if (!u.profile && !u.needsSetup) u.profile = { ...FIRST_PROFILE }; return u; }
+    if (d && d.version === 2) { const u = preacherFix(wideFlyFix2(wideFlyFix(rirToRanges(addLibrary(upgradePlan(d)))))); if (!u.profile && !u.needsSetup) u.profile = { ...FIRST_PROFILE }; return u; }
   } catch (e) {}
   const d = addLibrary(seed());
   d.needsSetup = true; d.profile = null;
@@ -2285,16 +2299,18 @@ function openPicker(title, onPick, muscleFirst) {
     const ql = q.trim().toLowerCase();
     const groups = [...MUSCLES].sort((a, b) => (b === muscleFirst) - (a === muscleFirst));
     let out = '';
+    if (ql && !data.exercises.some(e => e.name.toLowerCase() === ql)) out += `<button class="pick" data-new="1">+ Create "${esc(q.trim())}"<div class="muted tiny">Add it as a new exercise</div></button>`;
+    else if (!ql) out += `<button class="pick" data-new="1">+ New exercise<div class="muted tiny">Not in the list? Make your own</div></button>`;
     groups.forEach(m => {
       const items = data.exercises.filter(e => e.muscle === m && (!ql || e.name.toLowerCase().includes(ql))).sort((a, b) => a.name.localeCompare(b.name));
       if (items.length) out += `<div class="group">${m}</div>` + items.map(e => `<button class="pick" data-id="${e.id}">${esc(e.name)}</button>`).join('');
     });
-    if (ql && !data.exercises.some(e => e.name.toLowerCase() === ql)) out += `<div class="group">New</div><button class="pick" data-new="1">+ Create "${esc(q.trim())}"</button>`;
-    return out || '<p class="muted">No matches.</p>';
+    return out;
   };
   sheet(`<div class="row"><h2 class="grow">${esc(title)}</h2><button class="icon" data-x>✕</button></div>
     <input id="pq" placeholder="Search, or type a new exercise" autocomplete="off" style="margin:8px 0">
     <div id="plist">${draw('')}</div>`, el => {
+    el.classList.add('tall');
     $('[data-x]', el).onclick = closeSheet;
     const wireList = () => {
       $$('[data-id]', el).forEach(b => b.onclick = () => { closeSheet(); onPick(b.dataset.id); });
@@ -2306,7 +2322,15 @@ function openPicker(title, onPick, muscleFirst) {
   });
 }
 
+function guessMuscle(n) {
+  const g = [[/leg curl|\brdl\b|romanian|nordic|hamstring/i, 'Hamstrings'], [/\b(run|bike|treadmill|rowing machine|rower|cardio|stair|walk|cross trainer)\b/i, 'Cardio'],
+    [/calf/i, 'Calves'], [/squat|leg press|leg extension|lunge|quad/i, 'Quads'], [/glute|hip thrust|abductor/i, 'Glutes'], [/crunch|plank|leg raise|\bab\b|abs\b|core/i, 'Core'],
+    [/curl/i, 'Biceps'], [/tricep|pushdown|skull|extension|kickback|close-grip/i, 'Triceps'], [/shoulder|overhead|arnold|raise|delt|face pull/i, 'Shoulders'],
+    [/row|pulldown|pull-?up|chin-?up|deadlift|shrug|lat\b/i, 'Back'], [/bench|chest|press|fly|pec|push-?up|dip/i, 'Chest']];
+  return (g.find(([r]) => r.test(n)) || [0, ''])[1];
+}
 function newExerciseForm(name, muscle, done) {
+  muscle = muscle || guessMuscle(name || '') || 'Other';
   sheet(`<h2>New exercise</h2>
     <label class="field">Name</label><input id="nn" value="${esc(name)}">
     <label class="field">Muscle group</label>
