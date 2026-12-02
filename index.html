@@ -1410,7 +1410,7 @@ Rules:
 - "Last time" means the last session of the same type. If you mention an older session of the same type, give its date rather than calling it last week.
 - Weights shown as "+30kg added" are added on top of body weight (for example weighted dips), not the total load. Don't compare them with other lifts or estimate a 1-rep max from them.
 - A different exercise or machine isn't a like-for-like comparison, even for the same muscle. Changes in exercise order or number of sets also limit what you can conclude.
-- Sets marked (warm-up) are warm-ups; all other sets are working sets. An "effort x/10" is ${who()}'s own rating of the whole session, if given.
+- Sets marked (warm-up) are warm-ups; all other sets are working sets.
 - Exercise names and muscle groups come from the app. Each exercise is counted towards one main muscle only.
 - Give objective, stand-alone coaching, not just comparisons with past weeks. Judge the training against current evidence on muscle growth (hypertrophy) and strength: exercise selection and order, sets per muscle per session and per week, rep ranges and load, progressive overload, frequency per muscle, balance (for example push versus pull, front versus rear delts), and joint-friendliness given any injuries noted above.
 - Ground advice in the evidence (research reviews and well-regarded evidence-based coaches). If you have web search, use it when it's worth it. Name a source briefly in plain words when it helps, for example "a 2017 review of training volume". If the evidence is mixed or thin, say so rather than overstating it.
@@ -1425,8 +1425,10 @@ function planText(p = activePlan(), label = 'Current plan') {
     d.items.map(it => `${ex(it.exId).name} ${it.sets}x${it.reps}`).join(', ')).join('\n') +
     `\nWeekly target: ${data.weekTarget || p.days.filter(d => !d.optional).length} sessions.`;
 }
-function sessionText(s) {
-  const lines = [`${prettyDay(s.date)} ${s.date}: ${s.dayName}${s.effort ? ` (effort ${s.effort}/10)` : ''}`];
+function sessionText(s, withScore) {
+  // The session's own 1-10 effort rating is never sent to the AI (Jonny's choice); the chat sees the AI report score instead.
+  const sc = withScore === true && s.ai ? splitScore(s.ai.text).score : null;
+  const lines = [`${prettyDay(s.date)} ${s.date}: ${s.dayName}${sc !== null ? ` (AI report score ${sc}/10)` : ''}`];
   s.entries.forEach(e => {
     const x = ex(e.exId);
     const sets = e.sets.map(st => x.type === 'cardio' ? `${st.r || '?'} min${st.w ? ' at level ' + st.w : ''}` : `${isAdded(e.exId) ? '+' : ''}${st.w === '' ? '?' : st.w}${data.unit}${isAdded(e.exId) ? ' added' : ''} x ${st.r === '' ? '?' : st.r}${st.warm ? ' (warm-up)' : ''}${st.rir !== '' && st.rir != null ? ` (${st.rir === 'failed' ? 'taken to failure' : st.rir + ' reps in reserve'})` : ''}`);
@@ -1880,7 +1882,7 @@ ${weightText()}
 ${longTermText(dstr(since))}
 
 ${who()}'s logged sessions from the last 5 weeks, set by set (${all.length} sessions logged in total):
-${weeks.map(w => `Week starting ${prettyDate(w)}:\n` + recent.filter(s => weekOf(s.date) === w).map(sessionText).join('\n\n')).join('\n\n') || 'None yet.'}
+${weeks.map(w => `Week starting ${prettyDate(w)}:\n` + recent.filter(s => weekOf(s.date) === w).map(s => sessionText(s, true)).join('\n\n')).join('\n\n') || 'None yet.'}
 ${weekly.map(r => `\nWeekly review, ${r.title}:\n${r.r.text.slice(0, 3500)}`).join('\n')}
 ${reps.filter(r => r.kind === 'Weekly review').slice(2, 26).map(r => { const sc = splitScore(r.r.text).score, nx = (r.r.text.match(/\*\*Next week:?\*\*:?\s*(.*)/i) || [])[1]; return `Earlier weekly review, ${r.title}: ${sc !== null ? sc + '/10' : 'no score'}${nx ? '. Next week: ' + nx.slice(0, 160) : ''}`; }).join('\n')}
 ${sess.map(r => `\nSession report, ${r.title}:\n${r.r.text.slice(0, 1500)}`).join('\n')}`;
