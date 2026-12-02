@@ -1054,7 +1054,7 @@ function renderInner() {
 }
 
 function renderGym() {
-  if (editingId) return renderEditPast(data.sessions.find(s => s.id === editingId));
+  if (editingId) return renderEditPast(data.sessions.find(s => s.id === editingId) || (typedSess && typedSess.id === editingId ? typedSess : null));
   if (data.current && data.current.open) return renderLogging(data.current);
   const plan = activePlan(), sug = suggestDay();
   const wk = weekStart();
@@ -1082,11 +1082,13 @@ function renderGym() {
         ${isSug ? '<span class="lime small">Up next</span>' : doneThisWeek.has(d.id) ? '<span class="muted small">✓ this week</span>' : ''}
         <span class="muted chev">›</span>
       </div></div>`; }).join('')}</div>
-    <button class="outline big" data-start="">+ Freestyle session</button>`;
+    <button class="outline big" data-start="">+ Freestyle session</button>
+    <button class="link" id="typeSess" style="margin:10px auto 0;display:block">Type in a session you've done</button>`;
   // Dragging changes the rotation. It's saved into the plan turned round so the plan's first session stays first on the Plan tab.
   makeSortable($('#gcards'), keys => { const first = plan.days[0] && plan.days[0].id, k = keys.indexOf(first);
     const ord = k > 0 ? [...keys.slice(k), ...keys.slice(0, k)] : keys;
     plan.days = ord.map(id => plan.days.find(d => d.id === id)).filter(Boolean); save(); render(); });
+  $('#typeSess').onclick = openTypeSession;
   if ($('#backupNag')) $('#backupNag').onclick = backupNow;
   if ($('#aboutNag')) $('#aboutNag').onclick = () => { tab = 'settings'; settingsTab = 'general'; setOpen.add('About you'); render(); setTimeout(() => { const el = $('#prName'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); };
   if ($('#resume')) {
@@ -1351,16 +1353,26 @@ function renderPastSummary(s) {
 }
 // Editing a past session works on a copy: Save keeps the changes, Cancel throws them away
 let pastDraft = null;
-function closePastEdit(id) { pastEditing = false; pastDraft = null; editingId = null; tab = 'history'; if (id) histOpen.add(id); render(); window.scrollTo(0, 0); }
+function closePastEdit(id) { if (typedSess) dropTyped(!!id); pastEditing = false; pastDraft = null; editingId = null; tab = 'history'; if (id) { histOpen.add(id); const x = data.sessions.find(q => q.id === id); if (x) histWeeksOpen = new Set([...(histWeeksOpen || [weekOf(finishedSessions()[0].date)]), weekOf(x.date)]); } render(); window.scrollTo(0, 0); }
 function renderEditPast(s) {
   if (!s) { editingId = null; return render(); }
   if (pastFor !== s.id) { pastFor = s.id; pastEditing = false; pastDraft = null; }
   if (!pastEditing) return renderPastSummary(s);
   if (!pastDraft || pastDraft.id !== s.id) pastDraft = JSON.parse(JSON.stringify(s));
   const d = pastDraft, changed = () => JSON.stringify(d) !== JSON.stringify(s);
+  const isTyped = !!(typedSess && typedSess.id === s.id && typedInfo), pdays = activePlan().days;
+  const sameDay = isTyped && data.sessions.find(x => x.finished && x.date === d.date);
+  const dayOpts = [...pdays.map(x => [x.id, x.name]), ...(d.dayId && !pdays.some(x => x.id === d.dayId) ? [[d.dayId, d.dayName]] : []), ['', d.dayId ? 'Freestyle' : d.dayName]]
+    .map(([id, n]) => `<option value="${id}" ${(d.dayId || '') === id ? 'selected' : ''}>${esc(n)}</option>`).join('');
   $('#app').innerHTML = `
     <div class="pe-head"><button class="link" id="peCancel">Cancel</button><div class="grow center"><b>${esc(d.dayName)}</b></div><button class="primary" id="peSave" style="padding:8px 16px">Save</button></div>
+    ${isTyped ? `<div class="card" style="margin-top:12px;padding:12px 14px"><b>Check it, then Save</b><div class="muted small">This is how the AI read what you typed. Fix anything it got wrong.</div>
+      ${typedInfo.unclear ? `<div class="small" style="margin-top:6px">${esc(typedInfo.unclear)}</div>` : ''}
+      ${typedInfo.added.length ? `<div class="muted small" style="margin-top:6px">New to your exercise list: ${typedInfo.added.map(id => esc(ex(id).name)).join(', ')}</div>` : ''}
+      ${sameDay ? `<div class="small danger" style="margin-top:6px">You already have ${esc(sameDay.dayName)} saved on this date.</div>` : ''}
+      ${typedInfo.cost != null ? `<div class="muted tiny" style="margin-top:6px">about $${typedInfo.cost.toFixed(2)}</div>` : ''}</div>` : ''}
     <div class="row" style="margin-top:14px"><span class="grow muted">Date</span><input type="date" id="sdate" class="pe-date" value="${d.date}"></div>
+    <div class="row" style="margin-top:8px"><span class="grow muted">Session</span><select id="sday" class="pe-date">${dayOpts}</select></div>
     ${d.entries.map((e, ei) => { let n = 0; const cardio = ex(e.exId).type === 'cardio'; return `<div class="card pe-ex"><div class="row"><b class="grow">${esc(ex(e.exId).name)}</b><button class="mini danger" data-delex="${ei}" aria-label="Remove exercise">✕</button></div>
       <div class="pe-set muted tiny" style="margin-top:4px"><span></span><span class="center">${cardio ? 'Level' : data.unit}</span><span></span><span class="center">${cardio ? 'Min' : 'Reps'}</span><span class="center">${cardio ? '' : 'RIR'}</span><span></span></div>
       ${e.sets.map((st, si) => `<div class="pe-set"><span class="muted small">${st.warm ? 'W' : ++n}</span>
@@ -1372,13 +1384,14 @@ function renderEditPast(s) {
       <input class="exnote" data-note="${ei}" value="${esc(e.note || '')}" placeholder="Note on this exercise"></div>`; }).join('')}
     <button class="outline big" id="addEx">+ Add an exercise</button>
     <label class="field">General notes</label><textarea id="notes" rows="2">${esc(d.notes || '')}</textarea>
-    <div class="center" style="margin:14px 0 20px"><button class="link danger" id="del">Delete this session</button></div>`;
+    ${isTyped ? '<div style="height:20px"></div>' : '<div class="center" style="margin:14px 0 20px"><button class="link danger" id="del">Delete this session</button></div>'}`;
   $('#peSave').onclick = () => {
-    const i = data.sessions.findIndex(x => x.id === s.id); if (i >= 0) data.sessions[i] = d;
-    save(); toast('Changes saved'); closePastEdit(s.id);
+    const i = data.sessions.findIndex(x => x.id === s.id); if (i >= 0) data.sessions[i] = d; else data.sessions.push(d);
+    save(); toast(i >= 0 ? 'Changes saved' : 'Session saved'); closePastEdit(s.id);
   };
-  $('#peCancel').onclick = async () => { if (changed() && !(await ask('Throw away the changes you made?', 'Discard changes'))) return; closePastEdit(s.id); };
-  $('#sdate').onchange = ev => { if (ev.target.value) d.date = ev.target.value; };
+  $('#peCancel').onclick = async () => { if (isTyped ? !(await ask("Throw this session away? It hasn't been saved.", 'Throw away')) : changed() && !(await ask('Throw away the changes you made?', 'Discard changes'))) return; closePastEdit(isTyped ? null : s.id); };
+  $('#sdate').onchange = ev => { if (ev.target.value) { d.date = ev.target.value; if (isTyped) render(); } };
+  $('#sday').onchange = ev => { const v = ev.target.value, x = pdays.find(q => q.id === v); if (x) { d.dayId = x.id; d.dayName = x.name; } else if (!v && d.dayId) { d.dayId = null; d.dayName = 'Freestyle'; } render(); };
   $$('input[data-k]').forEach(i => i.oninput = ev => { d.entries[i.dataset.e].sets[i.dataset.s][i.dataset.k] = num(ev.target.value); });
   $$('[data-rir]').forEach(x => x.onchange = () => { const [a, c] = x.dataset.rir.split(':').map(Number); d.entries[a].sets[c].rir = x.value; });
   $$('[data-note]').forEach(x => x.oninput = () => { const e = d.entries[+x.dataset.note]; if (x.value.trim()) e.note = x.value; else delete e.note; });
@@ -1387,7 +1400,77 @@ function renderEditPast(s) {
   $$('[data-delex]').forEach(b => b.onclick = async () => { if (await ask(`Remove ${ex(d.entries[+b.dataset.delex].exId).name} from this session?`, 'Remove')) { d.entries.splice(+b.dataset.delex, 1); render(); } });
   $('#addEx').onclick = () => openPicker('Add an exercise', id => { d.entries.push({ exId: id, sets: [{ w: '', r: '', rir: '' }] }); render(); });
   $('#notes').oninput = ev => { d.notes = ev.target.value; };
-  $('#del').onclick = async () => { if (await ask(`Delete ${s.dayName} on ${prettyDay(s.date)} for good? This can't be undone.`, 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); save(); toast('Session deleted'); closePastEdit(null); } };
+  if ($('#del')) $('#del').onclick = async () => { if (await ask(`Delete ${s.dayName} on ${prettyDay(s.date)} for good? This can't be undone.`, 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); save(); toast('Session deleted'); closePastEdit(null); } };
+}
+
+// ---------- Type in a whole session: the AI reads it and fills in the session for you to check ----------
+let typedSess = null, typedInfo = null;   // the session being checked before it's saved, and what the AI said about it
+function openTypeSession() {
+  if (!aiKey()) { sheet(`<h2>Type in a session</h2><p class="muted small">This needs your AI key, because the AI reads what you type. Add it in Settings under AI.</p><button class="primary big" data-set>Go to Settings</button><button class="link" data-x style="margin-top:8px">Cancel</button>`, el => {
+    $('[data-x]', el).onclick = closeSheet; $('[data-set]', el).onclick = () => { closeSheet(); tab = 'settings'; settingsTab = 'ai'; render(); window.scrollTo(0, 0); }; }); return; }
+  const days = activePlan().days, keep = openTypeSession.last || {};
+  sheet(`<h2>Type in a session</h2><p class="muted small">Write it however you like. The AI works out the exercises, weights, reps and reps in reserve, then you check it before it's saved.</p>
+    <textarea id="tsTxt" rows="7" placeholder="Bench 80x8, 80x7, 77.5x8 (last one 0-1 left)&#10;Weighted dips +20 x10, x9, x8&#10;Cable fly wide 15kg 3x12&#10;Felt strong today">${esc(keep.text || '')}</textarea>
+    <div class="row" style="margin-top:10px"><span class="grow muted small">Date</span><input type="date" id="tsDate" class="pe-date" value="${keep.date || todayStr()}" max="${todayStr()}"></div>
+    <div class="row" style="margin-top:8px"><span class="grow muted small">Session</span><select id="tsDay" style="width:auto;max-width:60%"><option value="">Let the AI decide</option>${days.map(d => `<option value="${d.id}" ${keep.day === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}<option value="free" ${keep.day === 'free' ? 'selected' : ''}>Freestyle</option></select></div>
+    <button class="primary big" id="tsGo" style="margin-top:14px">Work it out</button>
+    <div class="muted tiny center" style="margin-top:4px">One AI call, usually a few cents. Keep the app open while it works.</div>
+    <button class="link" data-x style="margin-top:8px">Cancel</button>`, el => {
+    const rem = () => { openTypeSession.last = { text: $('#tsTxt').value, date: $('#tsDate').value, day: $('#tsDay').value }; };
+    $('[data-x]', el).onclick = () => { rem(); closeSheet(); };
+    setTimeout(() => $('#tsTxt').focus(), 50);
+    $('#tsGo').onclick = async () => {
+      rem(); const o = openTypeSession.last;
+      if (!o.text.trim()) return toast('Type what you did first');
+      const b = $('#tsGo'); b.disabled = true; b.textContent = 'Working it out… keep the app open';
+      try { await typedToSession(o.text, o.date || todayStr(), o.day); openTypeSession.last = null; closeSheet(); }
+      catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = 'Try again'; }
+    };
+  });
+}
+async function typedToSession(text, date, dayChoice) {
+  const days = activePlan().days, wd = new Date(todayStr() + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' });
+  const prompt = `Here is a gym session ${who()} typed in from memory. Turn it into the app's log format.
+Today is ${wd} ${todayStr()}. The date picked in the app is ${date}; only use a different date if the text clearly says one (like "yesterday" or "Monday"), and never a future date.
+${dayChoice && dayChoice !== 'free' ? `It was their "${days.find(d => d.id === dayChoice).name}" session.` : dayChoice === 'free' ? 'It was a freestyle session, not one of their planned sessions.' : `Pick which of their planned sessions it was, if one clearly fits (by the exercises, or a name they typed): ${days.map(d => `"${d.name}" (${d.items.map(i => ex(i.exId).name).join(', ')})`).join('; ')}. If none fits, use null.`}
+Exercise library (use these exact names wherever one is the same exercise, even if they typed it differently, like "bench" or "DB curls"): ${data.exercises.map(x => `${x.name} [${x.muscle}]`).join('; ')}.
+Only use a new name when nothing in the library is the same exercise. Then give its muscle, one of: ${MUSCLES.join(', ')}.
+Weights are in ${data.unit}. For bodyweight moves use 0. For exercises whose name starts with "Weighted", the weight is only the extra weight added (so "dips +20" on Weighted dips is 20). For cardio, weight is the level or speed and reps are minutes.
+"3x10 at 60" means 3 sets of 10 reps at 60. "80x8, 7, 6" means 80 for 8, then 80 for 7, then 80 for 6. A weight given once carries on until a new one is given.
+Reps in reserve: only fill it in if they said it, as one of "failed", "0-1", "1-2", "2-3" (or "" if not said). Never guess it.
+Anything that isn't sets (how it felt, pain, gym busy) goes in a short note: on the exercise it's about, else the general notes. Use their own words.
+Never invent sets, weights or reps. If something can't be worked out, leave it out and say so in "unclear".
+Reply with only JSON and no other text, in this shape:
+{"date":"YYYY-MM-DD","day":"Session name or null","notes":"","ex":[{"n":"Exercise name","muscle":"Chest","note":"","sets":[[80,8,""],[80,7,"0-1"]]}],"unclear":"one short sentence, or empty"}
+
+What they typed:
+"""
+${text.slice(0, 4000)}
+"""`;
+  const r = await aiAsk(prompt, { system: 'You turn typed-in gym workouts into structured logs for a gym app. You are careful and never make numbers up.', effort: 'low', maxTokens: 4000 });
+  let j; try { j = JSON.parse(r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)); } catch (e) { throw new Error("The AI's answer wasn't something I could read. Try again."); }
+  if (!Array.isArray(j.ex) || !j.ex.length) throw new Error(j.unclear || "The AI couldn't find any exercises in that. Try writing each exercise on its own line.");
+  const added = [];
+  const entries = j.ex.map(x => {
+    let e = findExercise(String(x.n || '').trim());
+    if (!e && String(x.n || '').trim()) { const mu = MUSCLES.includes(x.muscle) ? x.muscle : 'Other';
+      e = { id: uid(), name: String(x.n).trim().slice(0, 80), muscle: mu, type: mu === 'Cardio' ? 'cardio' : 'weight' }; data.exercises.push(e); added.push(e.id); }
+    if (!e) return null;
+    const sets = (Array.isArray(x.sets) ? x.sets : []).slice(0, 30).map(s => ({ w: num(s[0]) === '' ? 0 : num(s[0]), r: num(s[1]), rir: rirOpts().includes(s[2]) ? s[2] : '' })).filter(s => s.r !== '');
+    const en = { exId: e.id, sets }; if (x.note && String(x.note).trim()) en.note = String(x.note).trim().slice(0, 300);
+    return en;
+  }).filter(Boolean);
+  const okDate = /^\d{4}-\d\d-\d\d$/.test(j.date || '') && j.date <= todayStr() ? j.date : date;
+  const day = dayChoice === 'free' ? null : days.find(d => d.id === dayChoice) || days.find(d => j.day && d.name.toLowerCase() === String(j.day).toLowerCase()) || null;
+  typedSess = { id: uid(), date: okDate, dayId: day ? day.id : null, dayName: day ? day.name : 'Freestyle', notes: String(j.notes || '').slice(0, 1000), effort: null, finished: true, typed: true, entries };
+  typedInfo = { unclear: String(j.unclear || '').trim(), added, cost: r.cost };
+  editingId = typedSess.id; pastFor = typedSess.id; pastEditing = true; pastDraft = null; tab = 'gym'; render(); window.scrollTo(0, 0);
+}
+// Throw away a typed session that wasn't saved, and any exercises it added that nothing else uses
+function dropTyped(saved) {
+  if (!saved && typedInfo) typedInfo.added.forEach(id => { const used = data.sessions.some(s => s.entries.some(e => e.exId === id)) || data.plans.some(p => p.days.some(d => d.items.some(i => i.exId === id))) || (data.current && data.current.entries.some(e => e.exId === id));
+    if (!used) data.exercises = data.exercises.filter(x => x.id !== id); });
+  typedSess = null; typedInfo = null;
 }
 
 // ---------- AI coach ----------
@@ -2918,7 +3001,7 @@ const histOpen = new Set();   // sessions opened in the History list
 let histWeeksOpen = null;     // weeks unfolded in History (null = just the latest)
 function renderHistory() {
   const all = finishedSessions();
-  if (!all.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div>`; return; }
+  if (!all.length) { $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1><div class="empty">No sessions yet.<br>Start one on the Gym tab.</div><button class="outline big" id="typeSess">+ Type in a session you've done</button>`; $('#typeSess').onclick = openTypeSession; return; }
   const weeks = [...new Set(all.map(s => weekOf(s.date)))];
   if (histWeek) { histWeeksOpen = new Set([histWeek]); histWeek = null; }
   if (!histWeeksOpen) histWeeksOpen = new Set([weeks[0]]);
@@ -2933,10 +3016,11 @@ function renderHistory() {
         ${s.notes ? `<div class="muted small" style="margin-top:6px">${esc(s.notes)}</div>` : ''}
         <div class="row" style="margin-top:10px"><button class="outline grow" data-hedit="${s.id}">Edit</button><button class="outline grow" data-hrep="${s.id}">${s.ai ? 'Report' : 'AI report'}</button></div>
       </div>` : ''}</div></div></div>`; };
-  $('#app').innerHTML = `<h1 style="margin-top:16px">History</h1>` +
+  $('#app').innerHTML = `<div class="row" style="margin-top:16px"><h1 class="grow">History</h1><button class="outline" id="typeSess" style="white-space:nowrap">+ Type one in</button></div>` +
     weeks.map(w => { const ss = all.filter(s => weekOf(s.date) === w), open = histWeeksOpen.has(w), v = ss.reduce((t, s) => t + liftVol(s), 0);
       return `<div class="hweek ${open ? 'open' : ''}" data-hw="${w}"><div class="grow"><b>Week of ${prettyDate(w)}</b><div class="muted small">${ss.length} session${ss.length === 1 ? '' : 's'}${v ? ' · ' + fmt(v) + data.unit + ' lifted' : ''}</div></div><span class="muted chev">›</span></div>
         ${open ? `<div class="hweek-body">${ss.map(sessRow).join('')}</div>` : ''}`; }).join('') + '<div style="height:20px"></div>';
+  $('#typeSess').onclick = openTypeSession;
   $$('.hswipe > .pinner').forEach(el => swipeReveal(el, 96));
   $$('[data-hw]').forEach(el => el.onclick = () => { const w = el.dataset.hw; histWeeksOpen.has(w) ? histWeeksOpen.delete(w) : histWeeksOpen.add(w); render(); });
   $$('[data-hs]').forEach(el => el.onclick = () => { const id = el.dataset.hs; histOpen.has(id) ? histOpen.delete(id) : histOpen.add(id); render(); });
@@ -3281,7 +3365,7 @@ async function backupNow() {
   save(); toast('Backup downloaded'); render();
 }
 
-$$('nav button').forEach(b => b.onclick = () => { closeSheet(); tab = b.dataset.tab; histWeek = null; editingId = null; if (data.current) { data.current.open = tab === 'gym' && data.current.open; } render(); window.scrollTo(0, 0); });
+$$('nav button').forEach(b => b.onclick = () => { closeSheet(); if (typedSess) dropTyped(false); tab = b.dataset.tab; histWeek = null; editingId = null; if (data.current) { data.current.open = tab === 'gym' && data.current.open; } render(); window.scrollTo(0, 0); });
 // ---------- Automatic reports ----------
 // A web app can't run while it's closed, so this catches up whenever the app is opened or gets signal:
 // a report for each session finished in the app, and the weekly review from Sunday afternoon.
