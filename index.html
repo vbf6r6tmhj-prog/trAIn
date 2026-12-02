@@ -652,11 +652,25 @@ function startSession(day) {
   };
   save(); render(); window.scrollTo(0, 0);
 }
-// What to pre-fill for the next set of this exercise: the matching set from last time, else the set just logged
+// What to pre-fill for the next set of this exercise:
+// set 1 = the aim shown on the exercise (coach aim or the app's own), else the first set from last time;
+// set 2 onwards = the set just logged today, weight and reps.
+function aimSet(text) {
+  const m = String(text || '').match(/\+?(\d+(?:\.\d+)?)\s*(?:kg|lbs?)?\s*[×x]\s*(\d+)/i);
+  if (m) return { w: num(m[1]), r: +m[2] };
+  const r = String(text || '').match(/(?:^|\s)[×x]\s*(\d+)/i);
+  return r ? { w: null, r: +r[1] } : null;
+}
 function suggestion(s, e) {
   const n = working(e.sets).length;
   const last = lastFor(e.exId, s.id);
   const lw = last ? working(last.sets) : [];
+  const cardio = ex(e.exId).type === 'cardio';
+  if (n > 0 && !cardio) { const p = working(e.sets).slice(-1)[0]; return { w: num(p.w), r: num(p.r) }; }
+  if (n === 0 && !cardio) {
+    const aim = aimFor(e, s), a = aim && aimSet(aim.text);
+    if (a) { const src = lw[0]; return { w: a.w !== null ? a.w : src ? num(src.w) : '', r: a.r }; }
+  }
   const src = lw[n] || e.sets[e.sets.length - 1] || lw[lw.length - 1];
   return { w: e.keepW !== undefined ? e.keepW : src ? num(src.w) : '', r: src ? num(src.r) : '' };
 }
