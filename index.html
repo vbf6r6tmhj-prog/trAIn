@@ -1217,6 +1217,12 @@ setInterval(() => {
   r.textContent = s.restFrom ? clock(Date.now() - s.restFrom) : '0:00'; r.classList.toggle('long', r.textContent.length > 5); box.className = restClass(s);
 }, 1000);
 let exNoteOpen = null;
+let finShow = null;   // the exercise where "Finish exercise" was tapped before reaching its sets, so the slide bar shows
+// Sets you're going for: last time's working sets in this session type (what the Aim is built on), else the plan's sets, else 3
+function setGoal(en, s) {
+  const last = lastFor(en.exId, s.id); if (last && last.same !== false && working(last.sets).length) return working(last.sets).length;
+  const m = String(en.target || '').match(/^(\d+)\s*×/); return m ? +m[1] : 3;
+}
 let moreSetsFor = null;   // the exercise where "Add another set" was tapped (after 3 sets the set box folds away)   // the exercise entry whose note box is open (others show a folded note line)
 // Change a logged set in its own sheet: weight, reps, reps in reserve; or delete it
 function openSetEdit(s, e, si) {
@@ -1364,7 +1370,9 @@ function renderLogging(s) {
       <button class="primary big" id="log" style="margin-top:16px">✓&nbsp; ${draft.editIndex !== null ? 'Save set' : 'Log set'}</button>
       ${draft.editIndex !== null ? `<div class="row" style="margin-top:8px"><button class="grow outline" id="cancelEdit">Cancel</button><button class="grow outline danger" id="delSet">Delete set</button></div>` : ''}
       </div>`}
-      ${!cardio && draft.editIndex === null && en.sets.length ? `<div class="slidefin" id="finEx" style="margin-top:12px"><div class="sffill"></div><div class="sftext">Slide to finish exercise</div><div class="sfknob">›</div></div>` : ''}
+      ${!cardio && draft.editIndex === null && en.sets.length ? (working(en.sets).length >= setGoal(en, s) || finShow === en
+        ? `<div class="slidefin" id="finEx" style="margin-top:12px"><div class="sffill"></div><div class="sftext">Slide to finish exercise</div><div class="sfknob">›</div></div>`
+        : `<div class="center" style="margin-top:12px"><button class="link small" id="finShow">Finish exercise</button><div class="muted tiny">${working(en.sets).length} of ${setGoal(en, s)} sets done</div></div>`) : ''}
     </div>`;
   };
   const since = Date.now() - (s.startedAt || Date.now());
@@ -1421,6 +1429,7 @@ function renderLogging(s) {
   if (!e) return;
   $('#quickSwap').onclick = () => openQuickSwap(s, fi);
   if ($('#moreSet')) $('#moreSet').onclick = () => { moreSetsFor = e; render(); const l = $('#log'); if (l) l.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  if ($('#finShow')) $('#finShow').onclick = () => { finShow = e; render(); };
   if ($('#finEx')) slideToFinish($('#finEx'), () => { finishExercise(s, e); return true; });
   if ($('#exNoteBtn')) $('#exNoteBtn').onclick = () => { exNoteOpen = e; render(); const t = $('#exNote'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } };
   if ($('#exNote')) $('#exNote').oninput = ev => { if (ev.target.value.trim()) e.note = ev.target.value; else delete e.note; save(); };
