@@ -72,6 +72,7 @@
   button.chip { background: var(--card); border: 1px solid var(--line); padding: 8px 12px; border-radius: 20px; font-size: 14px; white-space: nowrap; }
   button.chip.on { background: var(--lime-soft); border-color: var(--lime); color: var(--lime); font-weight: 700; }
   button.chip.done { color: var(--muted); }
+  button.chip.half { margin-top: 8px; font-size: 12px; padding: 5px 10px; }
   /* Stats */
   .stats { display: grid; grid-template-columns: 1fr 1fr; }
   .stats > div { padding-right: 12px; }
@@ -575,6 +576,41 @@ function formTip(exId) {
 }
 // "Weighted dips", "Weighted pull-up": the kg logged is added on top of body weight
 function isAdded(exId) { return /^weighted\b/i.test(ex(exId).name || ''); }
+// What the weight is made of, which sets the steps the +/- buttons and aims use (kg):
+// 'db' dumbbells go 2kg at a time on even numbers (10, 12, 14), or on .5 (12.5, 14.5) where a gym's dumbbells end in .5;
+// 'bb' barbells go 2.5kg at a time (60, 62.5, 65); 'other' (machines, cables, added weight) keeps plain 2.5kg steps.
+function equipOf(x) {
+  const n = (x && x.name) || '';
+  if (!x || x.type === 'cardio' || /^weighted\b/i.test(n)) return 'other';
+  if (/machine|cable|smith|pec deck|pulldown|pushdown|leg press|leg extension|leg curl|abductor|adductor|assisted|hack|split squat|lunge/i.test(n)) return 'other';
+  if (/dumbbell|\bdb\b|hammer curl|concentration curl|kickback|goblet|arnold/i.test(n)) return 'db';
+  if (/barbell|\bbb\b|ez-?bar|bench press|\bsquat\b|deadlift|\brdl\b|skull ?crusher|overhead press|hip thrust|good morning|t-bar/i.test(n)) return 'bb';
+  return 'other';
+}
+const hasHalf = w => Math.abs((+w || 0) % 1 - 0.5) < 0.01;
+// One press of + (dir 1) or - (dir -1) on the weight
+function stepW(w, dir, exId) {
+  const x = ex(exId), r2 = v => Math.max(0, Math.round(v * 100) / 100); w = +w || 0;
+  if (x.type === 'cardio') return r2(w + dir);
+  if (data.unit !== 'kg') return r2(w + 5 * dir);
+  const eq = equipOf(x);
+  if (eq === 'db') {
+    const half = hasHalf(w) ? 0.5 : 0, b = w - half;
+    const next = dir > 0 ? Math.floor(b / 2 + 1e-9) * 2 + 2 : Math.ceil(b / 2 - 1e-9) * 2 - 2;
+    return next < 0 ? 0 : r2(next + half);
+  }
+  if (eq === 'bb') return r2(dir > 0 ? Math.floor(w / 2.5 + 1e-9) * 2.5 + 2.5 : Math.ceil(w / 2.5 - 1e-9) * 2.5 - 2.5);
+  return r2(w + 2.5 * dir);
+}
+// Short rule for the AI so its targets use weights that exist
+function weightRulesText() {
+  if (data.unit !== 'kg') return '';
+  const used = new Set(); (data.sessions || []).forEach(s => (s.entries || []).forEach(e => used.add(e.exId)));
+  (activePlan().days || []).forEach(d => (d.items || []).forEach(i => used.add(i.exId)));
+  const names = k => data.exercises.filter(x => used.has(x.id) && equipOf(x) === k).map(x => x.name);
+  const db = names('db'), bb = names('bb');
+  return `- Only suggest weights that exist. Dumbbells go up 2kg at a time on even numbers (10, 12, 14kg); if the log shows dumbbell weights ending in .5 (like 12.5), that gym's dumbbells end in .5, so keep the .5 (12.5, 14.5). Barbells go up 2.5kg at a time (60, 62.5, 65kg). Machines and cables: use the steps seen in the log.${db.length ? ` Dumbbell exercises: ${db.join(', ')}.` : ''}${bb.length ? ` Barbell exercises: ${bb.join(', ')}.` : ''}`;
+}
 function setText(exId, st) {
   if (isAdded(exId)) return `+${st.w || 0}${data.unit} × ${st.r || 0}${st.rir !== '' && st.rir != null ? ` · ${rirLabel(st.rir)}` : ''}`;
   if (ex(exId).type === 'cardio') return `${st.r || 0} min${st.w ? ' · level ' + st.w : ''}`;
@@ -1158,12 +1194,13 @@ let moreSetsFor = null;   // the exercise where "Add another set" was tapped (af
 // Change a logged set in its own sheet: weight, reps, reps in reserve; or delete it
 function openSetEdit(s, e, si) {
   const st = e.sets[si]; if (!st) return;
-  const cardio = ex(e.exId).type === 'cardio', step = cardio ? 1 : (data.unit === 'kg' ? 2.5 : 5);
+  const cardio = ex(e.exId).type === 'cardio', halfOk = !cardio && data.unit === 'kg' && equipOf(ex(e.exId)) === 'db';
   let n = 0; e.sets.slice(0, si + 1).forEach(x => { if (!x.warm) n++; });
   sheet(`<h2>Change ${st.warm ? 'warm-up set' : 'set ' + n}</h2><div class="muted small">${esc(ex(e.exId).name)}</div>
     <div class="row" style="margin-top:14px;align-items:flex-start">
       <div class="grow"><div class="field-label">${cardio ? 'Level' : isAdded(e.exId) ? 'Added weight' : 'Weight'} <span>${cardio ? '' : isAdded(e.exId) ? '+' + data.unit : data.unit}</span></div>
-        <div class="stepper"><button data-st="w:-${step}">−</button><input type="number" inputmode="decimal" step="any" id="ew" value="${st.w}"><button data-st="w:${step}">+</button></div></div>
+        <div class="stepper"><button data-st="w:-1">−</button><input type="number" inputmode="decimal" step="any" id="ew" value="${st.w}"><button data-st="w:1">+</button></div>
+        ${halfOk ? `<button class="chip half ${hasHalf(st.w) ? 'on' : ''}" data-half>+0.5kg</button>` : ''}</div>
       <div class="grow"><div class="field-label">${cardio ? 'Minutes' : 'Reps'}</div>
         <div class="stepper"><button data-st="r:-1">−</button><input type="number" inputmode="numeric" id="er" value="${st.r}"><button data-st="r:1">+</button></div></div></div>
     ${cardio ? '' : `<div class="row" style="margin-top:16px"><div class="grow">Reps in reserve</div>
@@ -1173,8 +1210,13 @@ function openSetEdit(s, e, si) {
     <button class="link" data-x style="margin-top:8px">Cancel</button>`, el => {
     $$('[data-st]', el).forEach(b => b.onclick = () => {
       const [k, d] = b.dataset.st.split(':'), i = $(k === 'w' ? '#ew' : '#er', el);
-      i.value = Math.max(0, Math.round(((parseFloat(i.value) || 0) + +d) * 100) / 100);
+      i.value = k === 'w' ? stepW(parseFloat(i.value) || 0, +d, e.exId) : Math.max(0, (parseFloat(i.value) || 0) + +d);
+      const h = $('[data-half]', el); if (h) h.classList.toggle('on', hasHalf($('#ew', el).value));
     });
+    const hb = $('[data-half]', el); if (hb) {
+      $('#ew', el).addEventListener('input', () => hb.classList.toggle('on', hasHalf($('#ew', el).value)));
+      hb.onclick = () => { const i = $('#ew', el), w = parseFloat(i.value) || 0; i.value = hasHalf(w) ? w - 0.5 : w + 0.5; hb.classList.toggle('on', hasHalf(i.value)); };
+    }
     $('[data-x]', el).onclick = closeSheet;
     $('[data-del]', el).onclick = () => { e.sets.splice(si, 1); save(); closeSheet(); render(); toast('Set deleted'); };
     $('[data-save]', el).onclick = () => {
@@ -1190,7 +1232,7 @@ function renderLogging(s) {
   const fi = s.focus;
   const e = fi >= 0 ? s.entries[fi] : null, x = e && ex(e.exId), cardio = !!(x && x.type === 'cardio');
   if (e && (!draft || draft.fi !== fi || draft.en !== e)) { const sg = suggestion(s, e); draft = { fi, en: e, w: sg.w, r: sg.r, warm: false, rir: '', editIndex: null }; }
-  const wStep = cardio ? 1 : (data.unit === 'kg' ? 2.5 : 5);
+  const halfOk = !!(x && !cardio && data.unit === 'kg' && equipOf(x) === 'db');
   const done = s.entries.filter(en => en.done).length, allDone = s.entries.length > 0 && done === s.entries.length;
   const adds = coachAdds(s);
   const row = (en, i) => {
@@ -1229,7 +1271,8 @@ function renderLogging(s) {
 </div>
       <div class="row" style="margin-top:14px;align-items:flex-start">
         <div class="grow"><div class="field-label">${cardio ? 'Level' : isAdded(en.exId) ? 'Added weight' : 'Weight'} <span>${cardio ? '(optional)' : isAdded(en.exId) ? '+' + data.unit : data.unit}</span></div>
-          <div class="stepper"><button data-step="w:-${wStep}">−</button><input type="number" inputmode="decimal" step="any" id="dw" value="${draft.w}"><button data-step="w:${wStep}">+</button></div></div>
+          <div class="stepper"><button data-step="w:-1">−</button><input type="number" inputmode="decimal" step="any" id="dw" value="${draft.w}"><button data-step="w:1">+</button></div>
+          ${halfOk ? `<button class="chip half ${hasHalf(draft.w) ? 'on' : ''}" id="dHalf">+0.5kg</button>` : ''}</div>
         <div class="grow"><div class="field-label">${cardio ? 'Minutes' : 'Reps'}</div>
           <div class="stepper"><button data-step="r:-1">−</button><input type="number" inputmode="numeric" id="dr" value="${draft.r}"><button data-step="r:1">+</button></div></div>
       </div>
@@ -1297,11 +1340,13 @@ function renderLogging(s) {
   $('#rmEx').onclick = async () => { if (e.sets.length && !(await ask(`${x.name} has logged sets. Remove it anyway?`, 'Remove'))) return; s.entries.splice(fi, 1); s.focus = -1; draft = null; rerender(); toast('Exercise removed'); };
   const swap = !e.swappedFrom && lastSwapFor(e.exId, s.id);
   if ($('#reswap')) $('#reswap').onclick = () => { s.entries[fi] = { exId: swap.exId, target: e.target, swappedFrom: e.exId, sets: [] }; draft = null; rerender(); };
-  $('#dw').oninput = ev => draft.w = num(ev.target.value);
+  $('#dw').oninput = ev => { draft.w = num(ev.target.value); if ($('#dHalf')) $('#dHalf').classList.toggle('on', hasHalf(draft.w)); };
+  if ($('#dHalf')) $('#dHalf').onclick = () => { const w = +draft.w || 0; draft.w = Math.round((hasHalf(w) ? w - 0.5 : w + 0.5) * 100) / 100; $('#dw').value = draft.w; $('#dHalf').classList.toggle('on', hasHalf(draft.w)); };
   $('#dr').oninput = ev => draft.r = num(ev.target.value);
   $$('[data-step]').forEach(b => b.onclick = () => {
     const [k, d] = b.dataset.step.split(':'); const cur = +draft[k] || 0;
-    draft[k] = Math.max(0, Math.round((cur + +d) * 100) / 100); $(k === 'w' ? '#dw' : '#dr').value = draft[k];
+    draft[k] = k === 'w' ? stepW(cur, +d, e.exId) : Math.max(0, cur + +d); $(k === 'w' ? '#dw' : '#dr').value = draft[k];
+    if (k === 'w' && $('#dHalf')) $('#dHalf').classList.toggle('on', hasHalf(draft.w));
   });
   if ($('#rir')) $('#rir').onchange = ev => draft.rir = ev.target.value;
   $('#log').onclick = async () => {
@@ -1492,6 +1537,7 @@ Rules:
 - Only call a set hard or close to failure when its reps in reserve say so.
 - "Last time" means the last session of the same type. If you mention an older session of the same type, give its date rather than calling it last week.
 - Weights shown as "+30kg added" are added on top of body weight (for example weighted dips), not the total load. Don't compare them with other lifts or estimate a 1-rep max from them.
+${weightRulesText()}
 - A different exercise or machine isn't a like-for-like comparison, even for the same muscle. Changes in exercise order or number of sets also limit what you can conclude.
 - Sets marked (warm-up) are warm-ups; all other sets are working sets.
 - Exercise names and muscle groups come from the app. Each exercise is counted towards one main muscle only.
@@ -1796,8 +1842,8 @@ function autoAim(en, s) {
   // How much was left in the tank on the top sets (only if logged)
   const rirs = top.map(st => RIR_LEFT[st.rir]).filter(v => v != null), left = rirs.length ? Math.min(...rirs) : null;
   // Smallest sensible weight step for this kind of lift
-  const db = /dumbbell|\bdb\b/i.test(x.name);
-  const step = kg ? (added ? 2.5 : lower && compound ? 5 : db ? 2 : topW >= 20 ? 2.5 : topW >= 8 ? 2 : 1) : (lower && compound ? 10 : topW >= 40 ? 5 : 2.5);
+  const eq = kg ? equipOf(x) : 'other';
+  const step = kg ? (added ? 2.5 : lower && compound ? 5 : topW >= 20 ? 2.5 : topW >= 8 ? 2 : 1) : (lower && compound ? 10 : topW >= 40 ? 5 : 2.5);
   const bw = added ? (+(((data.weights || []).filter(w => w.kg).slice(-1)[0] || {}).kg) || (kg ? 80 : 175)) : 0;   // added-weight lifts count your body too
   const load = w => w + bw, round = w => Math.round(w * 100) / 100;
   const e1 = Math.max(...top.map(st => load(+st.w) * (1 + +st.r / 30)));
@@ -1806,8 +1852,10 @@ function autoAim(en, s) {
   const hitTop = reps.every(r => r >= hi);
   if (hitTop && topW > 0) {
     // Lots in reserve: two steps, if that's still within about 10%
-    let w = topW + step;
-    if (left != null && left >= 2 && (load(topW + 2 * step) / load(topW)) <= 1.1) w = topW + 2 * step;
+    // Dumbbells and barbells move to the next weight that exists (2kg / 2.5kg steps)
+    const up = n => { let v = topW; for (let i = 0; i < n; i++) v = eq === 'other' ? v + step : stepW(v, 1, en.exId); return v; };
+    let w = up(1);
+    if (left != null && left >= 2 && (load(up(2)) / load(topW)) <= 1.1) w = up(2);
     const jump = load(w) / load(topW) - 1, est = Math.min(hi - 1, Math.max(lo - 2, repsAt(w)));
     if (!compound && jump > 0.12 && hi < capHi) {
       // The next weight is a big jump for a small lift: build reps further first
