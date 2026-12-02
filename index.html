@@ -167,6 +167,8 @@
   .btiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   button.btile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; color: var(--text); }
   button.btile.on { border-color: var(--lime); }
+  button.btile.dragging { pointer-events: none; position: relative; z-index: 5; box-shadow: 0 10px 30px rgba(0,0,0,.5); transition: none; }
+  button.btile.btarget { border-color: var(--lime); border-style: dashed; background: var(--lime-soft); }
   .btl { font-size: 13px; color: var(--muted); font-weight: 600; }
   .btv { font-family: 'Barlow Condensed', -apple-system, sans-serif; font-size: 30px; font-weight: 700; line-height: 1.1; }
   .btc { font-size: 13px; color: var(--muted); } .btc.up { color: var(--lime); } .btc.down { color: var(--danger); }
@@ -3040,18 +3042,68 @@ function bodyPageHtml() {
   };
   // Two tiles a row; an open tile's graph goes full width straight under its row
   const grid = keys => { let h = ''; for (let i = 0; i < keys.length; i += 2) { const pair = keys.slice(i, i + 2); h += pair.map(tile).join(''); if (pair.includes(bodyOpen)) h += graph(bodyOpen); } return `<div class="btiles">${h}</div>`; };
-  const main = BODY_MAIN.filter(k => have.includes(k)), rest = have.filter(k => !main.includes(k));
+  const order = bodyOrder(have), main = order.slice(0, 4), rest = order.slice(4);
+  const prevScan = ws.filter(w => w.scan).slice(-2, -1)[0];
   return `<div id="bodypage">${top}
-    <div class="muted small" style="margin:14px 0 8px">${lastScan ? `Latest scan ${prettyDate(lastScan.date)}` : 'Latest readings'} · tap a number for its graph</div>
+    <div class="small" style="margin:14px 0 2px">${lastScan ? `Latest scan <b>${prettyDate(lastScan.date)}</b>${prevScan ? `, compared with ${prettyDate(prevScan.date)}` : ''}` : 'Latest readings'}</div>
+    <div class="muted tiny" style="margin-bottom:8px">Tap a number for its graph. Press and hold to move it.</div>
     ${grid(main)}
     ${rest.length ? `<div class="more" id="bMore" style="margin-top:12px">${bodyMore ? 'Hide' : 'All'} numbers (${rest.length}) <span class="chev ${bodyMore ? 'dn' : ''}">›</span></div>${bodyMore ? `<div class="indent">${grid(rest)}</div>` : ''}` : ''}
     <div class="muted tiny" style="margin-top:10px">Body scans estimate fat, muscle and water, so trust the trend over several scans more than one reading.</div>
     ${links}</div>`;
 }
+// Tile order: the person's own order first, then anything new in the standard order. The first 4 are on show.
+function bodyOrder(have) {
+  const def = [...BODY_MAIN, ...bodyKeys().filter(k => !BODY_MAIN.includes(k))].filter(k => have.includes(k));
+  const own = (data.bodyOrder || []).filter(k => have.includes(k));
+  return [...own, ...def.filter(k => !own.includes(k))];
+}
+// Press and hold a tile, drag it onto another tile, let go: it takes that tile's place (works across the top 4 and All numbers)
+function tileDrag(root, onDrop) {
+  let timer = null, drag = null, sx = 0, sy = 0;
+  const pt = e => e.touches ? e.touches[0] : e;
+  const under = (x, y) => { const el = document.elementFromPoint(x, y); const t = el && el.closest('.btile'); return t && t !== drag.tile ? t : null; };
+  const on = (t, ev, f, o) => t.addEventListener(ev, f, o), off = (t, ev, f) => t.removeEventListener(ev, f);
+  root.querySelectorAll('.btile').forEach(tile => {
+    const press = e => { if (drag || (e.button != null && e.button !== 0)) return; const p = pt(e); sx = p.clientX; sy = p.clientY; clearTimeout(timer); timer = setTimeout(() => begin(tile), 450); };
+    const wiggle = e => { if (!drag && timer) { const p = pt(e); if (Math.hypot(p.clientX - sx, p.clientY - sy) > 10) { clearTimeout(timer); timer = null; } } };
+    const release = () => { clearTimeout(timer); timer = null; };
+    on(tile, 'touchstart', press, { passive: true }); on(tile, 'touchmove', wiggle, { passive: true }); on(tile, 'touchend', release);
+    on(tile, 'mousedown', press); on(tile, 'mousemove', wiggle); on(tile, 'mouseup', release);
+    on(tile, 'contextmenu', e => e.preventDefault());
+  });
+  function begin(tile) {
+    timer = null; drag = { tile, target: null }; tile.classList.add('dragging'); document.body.classList.add('sorting');
+    on(document, 'touchmove', move, { passive: false }); on(document, 'mousemove', move);
+    on(document, 'touchend', end); on(document, 'touchcancel', end); on(document, 'mouseup', end);
+  }
+  function move(e) {
+    if (!drag) return; e.preventDefault();
+    const p = pt(e); drag.tile.style.transform = `translate(${p.clientX - sx}px, ${p.clientY - sy}px) scale(1.04)`;
+    const t = under(p.clientX, p.clientY);
+    if (t !== drag.target) { if (drag.target) drag.target.classList.toggle('btarget', false); drag.target = t; if (t) t.classList.add('btarget'); }
+  }
+  function end() {
+    if (!drag) return;
+    const { tile, target } = drag; drag = null;
+    tile.style.transform = ''; tile.classList.toggle('dragging', false); document.body.classList.toggle('sorting', false); if (target) target.classList.toggle('btarget', false);
+    off(document, 'touchmove', move); off(document, 'mousemove', move);
+    off(document, 'touchend', end); off(document, 'touchcancel', end); off(document, 'mouseup', end);
+    const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    on(root, 'click', swallow, true); setTimeout(() => root.removeEventListener('click', swallow, true), 400);
+    if (target) onDrop(tile.dataset.bk, target.dataset.bk);
+  }
+}
 function wireBodyPage() {
   if (!$('#bodypage')) return;
+  tileDrag($('#bodypage'), (from, to) => {
+    const have = bodyKeys().filter(k => bodyDef(k) && (data.weights || []).some(w => w[k] != null));
+    const order = bodyOrder(have), i = order.indexOf(from), j = order.indexOf(to);
+    order.splice(i, 1); order.splice(j, 0, from);   // takes the target's place; the rest shuffle along
+    data.bodyOrder = order; save(); render();
+  });
   $$('[data-bk]').forEach(b => b.onclick = () => { bodyOpen = bodyOpen === b.dataset.bk ? null : b.dataset.bk; render(); });
-  if ($('#bMore')) $('#bMore').onclick = () => { bodyMore = !bodyMore; if (!bodyMore && !BODY_MAIN.includes(bodyOpen)) bodyOpen = null; render(); };
+  if ($('#bMore')) $('#bMore').onclick = () => { bodyMore = !bodyMore; render(); };
   $('#wScan').onclick = () => { if (!aiKey()) return scanNeedsKey(); $('#wScanFile').value = ''; $('#wScanFile').click(); };
   $('#wScanFile').onchange = ev => { const fs = [...ev.target.files].slice(0, 4); if (fs.length) readScan(fs); };
   $('#wType').onclick = () => {
@@ -3166,12 +3218,17 @@ function openScanReview(o) {
   });
 }
 function openScans() {
-  const list = (data.weights || []).filter(w => w.scan).slice().reverse();
+  const list = (data.weights || []).filter(w => w.scan).slice().reverse(), old = (data.weights || []).filter(w => !w.scan);
   const keysOf = w => bodyKeys().filter(k => w[k] != null && bodyDef(k));
   sheet(`<div class="row"><h2 class="grow">Past scans</h2><button class="icon" data-x>✕</button></div>
     <p class="muted small">Tap a scan to check or fix its numbers.</p>
+    ${old.length ? `<div class="card" style="margin:8px 0;padding:12px 14px"><div class="small">You also have ${old.length} older reading${old.length === 1 ? '' : 's'} from Apple Health or typed in by hand (${prettyDate(old[0].date)} to ${prettyDate(old[old.length - 1].date)}). They show in the graphs too.</div><button class="outline danger" id="clrOld" style="margin-top:8px;width:100%">Remove them</button></div>` : ''}
     ${list.map(w => `<button class="scanlist" data-scan="${w.date}"><b>${prettyDate(w.date)}</b><span class="muted small">${keysOf(w).slice(0, 4).map(k => `${bodyDef(k).label} ${bodyDef(k).fmt(w[k])}`).join(' · ')}${keysOf(w).length > 4 ? ` · +${keysOf(w).length - 4} more` : ''}</span><span class="chev">›</span></button>`).join('')}`, el => {
     $('[data-x]', el).onclick = closeSheet;
+    if ($('#clrOld', el)) $('#clrOld', el).onclick = async () => {
+      if (!(await ask(`Remove ${old.length} older reading${old.length === 1 ? '' : 's'} that didn't come from a Boditrax scan? Your scans stay.`, 'Remove them'))) return openScans();
+      data.weights = data.weights.filter(w => w.scan); save(); render(); toast('Older readings removed'); openScans();
+    };
     $$('[data-scan]', el).forEach(b => b.onclick = () => {
       const w = data.weights.find(x => x.date === b.dataset.scan); if (!w) return;
       const vals = {}; Object.keys(BODY).forEach(k => { if (w[k] != null) vals[k] = w[k]; });
