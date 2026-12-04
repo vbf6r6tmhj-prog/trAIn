@@ -175,7 +175,7 @@
   .pcard > .swipe-x { top: 14px; bottom: 14px; border-radius: 0 16px 16px 0; width: 96px; font-size: 16px; }
   .pcard > .swipe-m { position: absolute; top: 14px; bottom: 14px; right: 96px; width: 96px; border: 0; border-radius: 16px 0 0 16px; background: #2f7fd6; color: #fff; font-size: 16px; font-weight: 700; }
   .ptabs { display: flex; gap: 6px; margin: 8px 0 2px; }
-  .ptabs.split { margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+  .ptabs { margin-top: 12px; } .ptabs.split { margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
   .ptabs.split::-webkit-scrollbar { display: none; }
   .ptabs.split button.chip { flex: 1 0 auto; padding: 7px 9px; font-size: 13px; }
   .ptabs::-webkit-scrollbar { display: none; }
@@ -1199,7 +1199,6 @@ function renderGym() {
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   const days = sessionQueue();   // next one on top (the Plan tab keeps the plan's own order)
   const doneThisWeek = new Set(weekSessions.map(s => s.dayId));
-  const reviewWk = reviewDueWeek() || (finishedSessions().length ? weekOf(finishedSessions()[0].date) : null);
   $('#app').innerHTML = `
     <div class="eyebrow" style="margin-top:12px">${today}</div>
     <h1 class="brand">tr<span style="color:var(--lime)">AI</span>n</h1>
@@ -1219,16 +1218,12 @@ function renderGym() {
       </div></div>`; }).join('')}</div>
     <button class="outline big" data-start="">+ Freestyle session</button>
     <button class="link" id="typeSess" style="margin:10px auto 0;display:block">Type in a session you've done</button>
-    ${reviewWk ? `<div style="margin-top:22px">${aiCardHtml('week-' + reviewWk, `Weekly review · week of ${prettyDate(reviewWk)}`, (data.reviews || {})[reviewWk], 'weekly review')}</div>` : ''}
-    ${weekBarsHtml()}`;
+`;
   // Dragging changes the rotation. It's saved into the plan turned round so the plan's first session stays first on the Plan tab.
   makeSortable($('#gcards'), keys => { const first = plan.days[0] && plan.days[0].id, k = keys.indexOf(first);
     const ord = k > 0 ? [...keys.slice(k), ...keys.slice(0, k)] : keys;
     plan.days = ord.map(id => plan.days.find(d => d.id === id)).filter(Boolean); save(); render(); });
   $('#typeSess').onclick = openTypeSession;
-  if (reviewWk) wireAiCard('week-' + reviewWk, () => weekPrompt(reviewWk), r => { data.reviews = data.reviews || {}; data.reviews[reviewWk] = r; }, REPORT_OPTS);
-  if ($('#wkTarget')) $('#wkTarget').onclick = openWeekTarget;
-  $$('#sessCard [data-week]').forEach(r => r.onclick = () => { histWeek = histJump = r.dataset.week; tab = 'history'; window.scrollTo(0, 0); render(); });
   if ($('#backupNag')) $('#backupNag').onclick = backupNow;
   if ($('#aboutNag')) $('#aboutNag').onclick = () => { tab = 'settings'; settingsTab = 'general'; setOpen.add('About you'); render(); setTimeout(() => { const el = $('#prName'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); };
   if ($('#resume')) {
@@ -2609,8 +2604,12 @@ function renderProgress() {
   const aLast = aWeeks.slice().reverse().find(w => aSess.some(s => weekOf(s.date) === w)) || aWeeks[aWeeks.length - 1];
   const cards = AREAS.map(a => ({ a, st: areaStats(a, aSess, aWeeks) })).filter(c => c.st.hist.length);
   const blocks = [];
-  if (!progTabSel || !([...sessTabs(sessions).map(t => 'sess:' + t), ...PROG_TABS.map(x => x[0])].includes(progTabSel))) progTabSel = sessTabs(sessions).length ? 'sess:' + sessTabs(sessions)[0] : 'parts';
+  if (!progTabSel || !([...sessTabs(sessions).map(t => 'sess:' + t), ...PROG_TABS.map(x => x[0])].includes(progTabSel))) progTabSel = 'summary';
   const target = data.weekTarget || activePlan().days.filter(d => !d.optional).length;
+  const reviewWk = reviewDueWeek() || lastFull;
+  blocks.push(['overall', overallCardHtml(aSess, aWeeks, aLast)]);
+  if (reviewWk) blocks.push(['weekreview', aiCardHtml('week-' + reviewWk, `Weekly review · week of ${prettyDate(reviewWk)}`, (data.reviews || {})[reviewWk], 'weekly review')]);
+  blocks.push(['weekbars', weekBarsHtml()]);
   cards.forEach(({ a, st }) => blocks.push(['area-' + a.name, areaCardHtml(a, st)]));
   (data.customCards || []).forEach(c => blocks.push(['custom-' + c.id, customCardHtml(c)]));
   if (!cards.length && since) blocks.push(['area-new', `<div class="card"><div class="eyebrow">Body part progress</div><p class="muted small" style="margin:8px 0 0">A new cycle started on ${prettyDate(since)}. Your Chest, Back, Shoulders, Arms and Legs graphs will build up again from your next sessions.</p></div>`]);
@@ -2641,16 +2640,19 @@ function renderProgress() {
   $('#app').innerHTML = `
     <h1 style="margin-top:16px">Progress</h1>
     <div class="muted">${weeks.length} week${weeks.length === 1 ? '' : 's'} of training · ${sessions.length} sessions</div>
-    ${[sessTabs(sessions).map(t => ['sess:' + t, t]), PROG_TABS].filter(r => r.length).map((r, i) => `<div class="ptabs ${i ? '' : 'split'}">${r.map(([id, name]) => `<button class="chip ${id === progTabSel ? 'on' : ''}" data-ptab="${esc(id)}">${esc(name)}</button>`).join('')}</div>`).join('')}
+    ${[PROG_TABS, sessTabs(sessions).map(t => ['sess:' + t, t])].filter(r => r.length).map((r, i) => `<div class="ptabs ${i ? 'split' : ''}">${r.map(([id, name]) => `<button class="chip ${id === progTabSel ? 'on' : ''}" data-ptab="${esc(id)}">${esc(name)}</button>`).join('')}</div>`).join('')}
     ${since && progTabSel === 'parts' ? `<div class="muted tiny" style="margin-top:2px">Body part graphs start from ${prettyDate(since)}, when you started "${esc(activePlan().name)}".</div>` : ''}
     ${progTabSel.startsWith('sess:') ? sessPageHtml(sessions, progTabSel.slice(5)) : ''}
     <div id="pcards">${shown.map(([k, h]) => `<div class="pcard" data-pk="${k}"><button class="swipe-m" data-move="${k}">Move</button><button class="swipe-x" data-hide="${k}" aria-label="Remove card">Remove</button><div class="pinner">${h}</div></div>`).join('')}</div>
     ${progTabSel === 'body' ? bodyPageHtml() : ''}
-    ${shown.length || progTabSel !== 'parts' ? '' : `<div class="empty">No cards on this tab yet. Swipe a card left on another tab and tap Move, or use the button below.</div>`}
-    ${progTabSel !== 'parts' ? '' : `<button class="outline big" id="manageCards" style="margin:6px 0 14px">+ Add or restore cards</button>`}
+    ${shown.length || !['parts', 'summary'].includes(progTabSel) ? '' : `<div class="empty">No cards on this tab yet. Swipe a card left on another tab and tap Move, or use the button below.</div>`}
+    ${!['parts', 'summary'].includes(progTabSel) ? '' : `<button class="outline big" id="manageCards" style="margin:6px 0 14px">+ Add or restore cards</button>`}
     <p class="muted tiny" ${progTabSel === "parts" ? "" : "hidden"}>Strength % uses an estimated 1-rep max from your 3 best sets (weight and reps combined, so extra reps on any of them count), compared with the first time you logged each exercise in this cycle, averaged across the exercises you did that week. Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
 
   wireBodyPage(); wireSessPage();
+  if (reviewWk && $('[data-pk="weekreview"]')) wireAiCard('week-' + reviewWk, () => weekPrompt(reviewWk), r => { data.reviews = data.reviews || {}; data.reviews[reviewWk] = r; }, REPORT_OPTS);
+  if ($('#wkTarget')) $('#wkTarget').onclick = openWeekTarget;
+  $$('#sessCard [data-week]').forEach(r => r.onclick = ev => { ev.stopPropagation(); histWeek = histJump = r.dataset.week; tab = 'history'; window.scrollTo(0, 0); render(); });
   // reorder within this tab; cards on other tabs (and hidden ones) keep their places
   makeSortable($('#pcards'), keys => { const set = new Set(keys); let i = 0; data.progOrder = progBlockNames.map(k => set.has(k) ? keys[i++] : k); save(); });
   $$('#pcards > .pcard').forEach(c => swipeReveal($('.pinner', c), 192));
@@ -2664,6 +2666,41 @@ function renderProgress() {
     if (r) return toggleExerciseChart(r, r.dataset.ex);
     openArea = openArea === c.dataset.area ? null : c.dataset.area; render();
   });
+}
+
+// Summary: every exercise together. Strength % (weight and reps combined) since the start of the cycle,
+// how many exercises beat their last time this week, and weekly totals with small graphs when opened.
+function overallCardHtml(aSess, aWeeks, aLast) {
+  const st = areaStats({ name: 'Overall', muscles: MUSCLES.filter(m => m !== 'Cardio') }, aSess, aWeeks);
+  if (!st.hist.length) return '';
+  const ch = st.change, up = ch !== null && ch >= 0.5, down = ch !== null && ch <= -0.5;
+  const upto = aWeeks.indexOf(aLast) + 1;
+  // each exercise's latest go this week against its go before
+  const cnt = { up: 0, same: 0, down: 0 };
+  st.hist.forEach(x => { const i = x.h.map(q => q.week).lastIndexOf(aLast); if (i > 0) cnt[exTrend(x.h[i], x.h[i - 1])]++; });
+  const tot = cnt.up + cnt.same + cnt.down;
+  const open = openArea === 'Overall';
+  const wk = aWeeks.slice(Math.max(0, upto - 12), upto);
+  const inWk = w => aSess.filter(x => weekOf(x.date) === w);
+  const lifts = x => x.entries.filter(e => ex(e.exId).type !== 'cardio');
+  const rows = [
+    ['Total lifted', w => inWk(w).reduce((t, x) => t + liftVol(x), 0), v => Math.round(v).toLocaleString('en-GB') + data.unit, (d, b) => `${d > 0 ? '+' : '−'}${Math.abs(Math.round(d / b * 100))}%`],
+    ['Total reps', w => inWk(w).reduce((t, x) => t + lifts(x).reduce((m, e) => m + working(e.sets).reduce((k, q) => k + (+q.r || 0), 0), 0), 0), v => v, d => `${d > 0 ? '+' : '−'}${Math.abs(d)}`],
+    ['Working sets', w => inWk(w).reduce((t, x) => t + lifts(x).reduce((m, e) => m + working(e.sets).length, 0), 0), v => v, d => `${d > 0 ? '+' : '−'}${Math.abs(d)}`],
+    ['Sessions', w => inWk(w).length, v => v, d => `${d > 0 ? '+' : '−'}${Math.abs(d)}`],
+  ];
+  const thisWk = aLast === weekStart();
+  return `<div class="card area" data-area="Overall">
+    <div class="row"><div class="grow"><div class="eyebrow">Overall progress</div>
+      <div class="headline">${ch === null ? '<span class="muted">Not enough history yet</span>' : `<span class="${up ? 'up' : down ? 'down' : ''}">${up ? '▲' : down ? '▼' : '●'} ${Math.abs(Math.round(ch))}%</span><div class="muted small" style="font-weight:400">${up ? 'stronger' : down ? 'weaker' : 'about the same'} across all exercises since ${prettyDate(aWeeks.find((w, i) => st.index[i].v !== null))}</div>`}</div></div></div>
+    ${indexChart(aWeeks.slice(0, upto), st.index.slice(0, upto))}
+    ${tot ? `<div class="small" style="margin-top:8px">${thisWk ? 'This week' : 'Week of ' + prettyDate(aLast)}, against the time before:</div>
+      <div class="skey" style="margin-top:4px"><span><i class="up"></i>${cnt.up} better</span><span><i></i>${cnt.same} about the same</span><span><i class="down"></i>${cnt.down} lower</span></div>` : ''}
+    ${open ? `<div class="more">Hide weekly totals <span class="chev dn">›</span></div><div class="indent"><div class="eyebrow" style="margin:8px 0 0">Each week${thisWk ? ' (this week so far)' : ''}</div>
+      ${rows.map(([label, f, fmt, dfmt]) => { const vs = wk.map(f), v = vs[vs.length - 1], b = vs[vs.length - 2], d = b == null ? null : v - b;
+        return `<div class="exrow"><div class="grow">${label}<div class="muted tiny">${fmt(v)} ${thisWk ? 'so far' : 'that week'}${b == null ? '' : ` · ${fmt(b)} the week before`}</div></div>${spark(vs)}<span class="pct ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d === null ? 'new' : d === 0 ? '=' : dfmt(d, b)}</span></div>`; }).join('')}</div>`
+      : `<div class="more">Show weekly totals <span class="chev">›</span></div>`}
+  </div>`;
 }
 
 // ---------- Flexible Progress cards ----------
@@ -2683,16 +2720,16 @@ function swipeReveal(el, W, dir = 'left') {
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   el.addEventListener('click', ev => { if (moved) { moved = false; ev.stopPropagation(); ev.preventDefault(); return; } if (open) { open = false; set(0); ev.stopPropagation(); ev.preventDefault(); } }, true);
 }
-const BUILTIN_CARDS = { highlights: 'Strength trend and recent bests', review: 'Weekly review', body: 'Body' };
+const BUILTIN_CARDS = { overall: 'Overall progress', weekreview: 'Weekly review', weekbars: 'Sessions per week', highlights: 'Strength trend and recent bests', review: 'Weekly review', body: 'Body' };
 function cardLabel(k) {
   if (BUILTIN_CARDS[k]) return BUILTIN_CARDS[k];
   if (k.startsWith('area-')) return k.slice(5);
   const c = (data.customCards || []).find(x => 'custom-' + x.id === k); return c ? c.title : k;
 }
 // Card tabs (session tabs come first and are pages, not cards)
-const PROG_TABS = [['parts', 'Body parts'], ['body', 'Body']];
+const PROG_TABS = [['summary', 'Summary'], ['parts', 'Body parts'], ['body', 'Body']];
 let progTabSel = null;
-function defaultTab(k) { return k === 'body' ? 'body' : 'parts'; }
+function defaultTab(k) { return k === 'body' ? 'body' : ['overall', 'weekreview', 'weekbars'].includes(k) ? 'summary' : 'parts'; }
 // One Progress tab per session: the plan's own order, then any other sessions you've logged
 function sessTabs(sessions) {
   // cardio-only sessions have nothing to compare set by set
@@ -2905,7 +2942,7 @@ function weekBarsHtml() {
   while (weeks.length > 12) weeks.shift();
   const perWeek = weeks.map(w => sessions.filter(s => weekOf(s.date) === w).length);
   const target = data.weekTarget || activePlan().days.filter(d => !d.optional).length;
-  return `<div class="card" id="sessCard" style="margin-top:22px"><div class="row"><div class="eyebrow grow">Sessions per week</div><button class="link small" id="wkTarget">This week ${perWeek[perWeek.length - 1]} / ${target} ✎</button></div>${barChart(weeks, perWeek, 'sessions', true)}<div class="muted tiny">Tap a bar to see that week's sessions.</div></div>`;
+  return `<div class="card" id="sessCard"><div class="row"><div class="eyebrow grow">Sessions per week</div><button class="link small" id="wkTarget">This week ${perWeek[perWeek.length - 1]} / ${target} ✎</button></div>${barChart(weeks, perWeek, 'sessions', true)}<div class="muted tiny">Tap a bar to see that week's sessions.</div></div>`;
 }
 
 // ---------- Progress > Sessions: one session type, latest against the one before (step back through older ones) ----------
