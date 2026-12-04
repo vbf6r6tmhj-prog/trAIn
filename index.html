@@ -161,7 +161,10 @@
   .pcard > .pinner.dragging { transition: none; }
   .pcard > .swipe-x { top: 14px; bottom: 14px; border-radius: 0 16px 16px 0; width: 96px; font-size: 16px; }
   .pcard > .swipe-m { position: absolute; top: 14px; bottom: 14px; right: 96px; width: 96px; border: 0; border-radius: 16px 0 0 16px; background: #2f7fd6; color: #fff; font-size: 16px; font-weight: 700; }
-  .ptabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 2px; }
+  .ptabs { display: flex; gap: 6px; margin: 8px 0 2px; }
+  .ptabs.split { margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+  .ptabs.split::-webkit-scrollbar { display: none; }
+  .ptabs.split button.chip { flex: 1 0 auto; padding: 7px 9px; font-size: 13px; }
   .ptabs::-webkit-scrollbar { display: none; }
   .ptabs .chip { flex: none; }
   .btiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -2624,7 +2627,7 @@ function renderProgress() {
   $('#app').innerHTML = `
     <h1 style="margin-top:16px">Progress</h1>
     <div class="muted">${weeks.length} week${weeks.length === 1 ? '' : 's'} of training · ${sessions.length} sessions</div>
-    <div class="ptabs" id="ptabs">${[...sessTabs(sessions).map(t => ['sess:' + t, t]), ...PROG_TABS].map(([id, name]) => `<button class="chip ${id === progTabSel ? 'on' : ''}" data-ptab="${esc(id)}">${esc(name)}</button>`).join('')}</div>
+    ${[sessTabs(sessions).map(t => ['sess:' + t, t]), PROG_TABS].filter(r => r.length).map((r, i) => `<div class="ptabs ${i ? '' : 'split'}">${r.map(([id, name]) => `<button class="chip ${id === progTabSel ? 'on' : ''}" data-ptab="${esc(id)}">${esc(name)}</button>`).join('')}</div>`).join('')}
     ${since && progTabSel === 'parts' ? `<div class="muted tiny" style="margin-top:2px">Body part graphs start from ${prettyDate(since)}, when you started "${esc(activePlan().name)}".</div>` : ''}
     ${progTabSel.startsWith('sess:') ? sessPageHtml(sessions, progTabSel.slice(5)) : ''}
     <div id="pcards">${shown.map(([k, h]) => `<div class="pcard" data-pk="${k}"><button class="swipe-m" data-move="${k}">Move</button><button class="swipe-x" data-hide="${k}" aria-label="Remove card">Remove</button><div class="pinner">${h}</div></div>`).join('')}</div>
@@ -2639,7 +2642,6 @@ function renderProgress() {
   $$('#pcards > .pcard').forEach(c => swipeReveal($('.pinner', c), 192));
   $$('[data-move]').forEach(b => b.onclick = () => openMoveCard(b.dataset.move));
   $$('[data-ptab]').forEach(b => b.onclick = () => { progTabSel = b.dataset.ptab; render(); window.scrollTo(0, 0); });
-  { const on = $('#ptabs .chip.on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
   $$('[data-hide]').forEach(b => b.onclick = () => { data.progHidden = [...new Set([...(data.progHidden || []), b.dataset.hide])]; save(); render(); toast('Card removed. Add it back at the bottom of Progress'); });
   if ($('#manageCards')) $('#manageCards').onclick = openManageCards;
   $$('[data-bestex]').forEach(r => r.onclick = ev => { ev.stopPropagation(); toggleExerciseChart(r, r.dataset.cmpex || r.dataset.bestex); });
