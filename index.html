@@ -150,6 +150,10 @@
   .chart .sline { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; opacity: .6; }
   .sdot { fill: var(--muted); stroke: var(--card); stroke-width: 2; } .sdot.up { fill: var(--lime); } .sdot.down { fill: var(--danger); } .sdot.first { fill: var(--text); }
   .chart .pt.sel .sdot { r: 8; stroke: var(--text); }
+  .chart .pt.cur .sdot { stroke: var(--text); stroke-width: 2.5; }
+  .chart.mini { margin-top: 4px; }
+  .sxrow { padding: 12px 0 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .sxrow .chg { min-width: 0; }
   .skey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin-top: 6px; }
   .skey i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: var(--muted); }
   .skey i.up { background: var(--lime); } .skey i.down { background: var(--danger); }
@@ -2903,6 +2907,7 @@ function weekBarsHtml() {
 
 // ---------- Progress > Sessions: one session type, latest against the one before (step back through older ones) ----------
 let cmpType = null, cmpIdx = 0;
+const sxOpen = new Set();   // exercises unfolded on the Sessions page
 function sessPageHtml(sessions, type) {
   if (cmpType !== type) { cmpType = type; cmpIdx = 0; }
   const list = sessions.filter(x => x.dayName === cmpType);   // newest first
@@ -2920,14 +2925,18 @@ function sessPageHtml(sessions, type) {
     const c = changeSets(a.sets, prev && prev.sets);
     const inst = pairs[id] ? `<div class="muted tiny">instead of ${esc(ex(pairs[id]).name)}</div>` : '';
     const wasLine = tb ? 'was ' + esc(setsText(id, b.sets)) : prev ? `last done ${prettyDate(prev.date)}${prev.from !== cmpType ? ' in ' + esc(prev.from) : ''}: ${esc(setsText(id, prev.sets))}` : 'first time ever';
-    return `<div class="cmprow" data-cmpex="${id}" style="cursor:pointer"><span class="grow">${esc(ex(id).name)}${inst}<div class="small"><b>${esc(setsText(id, a.sets))}</b></div><div class="muted tiny">${wasLine}</div></span><span class="chg ${c.c}">${prev ? c.t : 'new'}</span></div>`;
+    const pts = exHistory(id, finishedSessions().filter(x => x.date <= now.date)), open = sxOpen.has(id);
+    return `<div class="sxrow" data-sx="${id}"><div class="row" style="align-items:flex-start;gap:8px"><span class="grow">${esc(ex(id).name)}${inst}</span><span class="chg ${c.c}">${prev ? c.t : 'new'}</span><span class="chev ${open ? 'dn' : ''}">›</span></div>
+      ${strengthChart(pts, { id, mini: true, cur: now.date })}
+      ${open ? `<div class="indent small" style="padding-bottom:6px"><div><b>${esc(setsText(id, a.sets))}</b> <span class="muted">${prettyDate(now.date)}</span></div><div class="muted">${wasLine}</div></div>` : ''}</div>`;
   }).join('');
   return `<div id="sesspage">
     <div class="snav"><button class="icon" id="sOlder" aria-label="Older" ${cmpIdx >= list.length - 2 ? 'disabled' : ''}>‹</button>
       <div class="grow center"><b>${prettyDay(now.date)}</b> <span class="muted">vs</span> ${prettyDay(was.date)}<div class="muted tiny">${cmpIdx ? `${cmpIdx} newer ${esc(cmpType)} after this` : `Your latest ${esc(cmpType)} vs the one before`}</div></div>
       <button class="icon" id="sNewer" aria-label="Newer" ${cmpIdx ? '' : 'disabled'}>›</button></div>
     <div class="eyebrow" style="margin:10px 0 2px">Exercise by exercise</div>
-    <div class="muted tiny">Weight change is your top set, reps change is all sets added up. Tap one for its graph.</div>
+    <div class="muted tiny">Each line is your strength score for that exercise (weight and reps combined). The ringed dot is this session. Tap an exercise for its sets.</div>
+    ${SKEY}
     <div style="margin-top:4px">${rows}</div>
     <button class="link" id="sHist" style="margin:14px auto 18px;display:block">Open this session in History</button>
   </div>`;
@@ -2936,7 +2945,7 @@ function wireSessPage() {
   if (!$('#sesspage')) return;
   $('#sOlder').onclick = () => { cmpIdx++; render(); };
   $('#sNewer').onclick = () => { cmpIdx--; render(); };
-  $$('[data-cmpex]').forEach(r => r.onclick = ev => { ev.stopPropagation(); toggleExerciseChart(r, r.dataset.cmpex); });
+  $$('[data-sx]').forEach(r => r.onclick = () => { const id = r.dataset.sx; sxOpen.has(id) ? sxOpen.delete(id) : sxOpen.add(id); render(); });
   $('#sHist').onclick = () => { const s = finishedSessions().filter(x => x.dayName === cmpType)[cmpIdx]; if (!s) return;
     histOpen.add(s.id); histWeeksOpen = new Set([...(histWeeksOpen || [weekOf(finishedSessions()[0].date)]), weekOf(s.date)]); histJump = weekOf(s.date); tab = 'history'; window.scrollTo(0, 0); render(); };
 }
@@ -2977,9 +2986,10 @@ function openExerciseChart(host) {
 // One line per exercise: a strength score that blends weight and reps (average estimated 1-rep max of the 3 best sets),
 // so more weight for fewer reps, or the same weight for more reps, both count. Each dot is coloured against the session before.
 const exTrend = (p, prev) => !prev ? 'first' : p.a > prev.a * 1.01 ? 'up' : p.a < prev.a * 0.99 ? 'down' : 'same';
-function strengthChart(pts) {
+function strengthChart(pts, o = {}) {
   if (!pts.length) return '<p class="muted">No sets logged for this exercise yet.</p>';
-  const W = 340, H = 170, L = 34, R = 46, T = 14, B = 24, n = pts.length;
+  const id = o.id || progEx, mini = !!o.mini;
+  const W = 340, H = mini ? 104 : 170, L = 34, R = 46, T = mini ? 10 : 14, B = 22, n = pts.length;
   const vs = pts.map(p => p.a);
   let lo = Math.min(...vs), hi = Math.max(...vs);
   const step = niceStep(Math.max(hi - lo, 2) / 3); lo = Math.max(0, Math.floor((lo - step / 3) / step) * step); hi = Math.ceil((hi + step / 3) / step) * step;
@@ -2988,16 +2998,17 @@ function strengthChart(pts) {
   const ticks = []; for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(v);
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.a).toFixed(1)}`).join(' ');
   const last = pts[n - 1];
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart sc" role="img" aria-label="${esc(ex(progEx).name)} strength score each session">
+  if (mini && ticks.length > 2) ticks.splice(1, ticks.length - 2);
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart sc ${mini ? 'mini' : ''}" role="img" aria-label="${esc(ex(id).name)} strength score each session">
     ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${Math.round(v)}</text>`).join('')}
     ${n > 1 ? `<path d="${path}" class="sline"/>` : ''}
-    ${pts.map((p, i) => `<g data-pt="${i}" class="pt"><circle cx="${x(i)}" cy="${y(p.a)}" r="16" class="hit"/><circle cx="${x(i)}" cy="${y(p.a)}" r="6" class="sdot ${exTrend(p, pts[i - 1])}"/></g>`).join('')}
+    ${pts.map((p, i) => `<g ${mini ? '' : `data-pt="${i}"`} class="pt ${p.date === o.cur ? 'cur' : ''}">${mini ? '' : `<circle cx="${x(i)}" cy="${y(p.a)}" r="16" class="hit"/>`}<circle cx="${x(i)}" cy="${y(p.a)}" r="${mini ? 5 : 6}" class="sdot ${exTrend(p, pts[i - 1])}"/></g>`).join('')}
     <text x="${x(n - 1) + 10}" y="${y(last.a) + 4}" class="lab">${Math.round(last.a)}</text>
     <text x="${x(0)}" y="${H - 5}" class="axis" text-anchor="${n > 1 ? 'start' : 'middle'}">${prettyDate(pts[0].date)}</text>
     ${n > 1 ? `<text x="${x(n - 1)}" y="${H - 5}" class="axis" text-anchor="end">${prettyDate(last.date)}</text>` : ''}
-  </svg>
-  <div class="skey"><span><i class="sdot up"></i>Better</span><span><i class="sdot same"></i>About the same</span><span><i class="sdot down"></i>Lower</span><span class="muted">than the session before</span></div>`;
+  </svg>${mini ? '' : SKEY}`;
 }
+const SKEY = `<div class="skey"><span><i class="sdot up"></i>Better</span><span><i class="sdot same"></i>About the same</span><span><i class="sdot down"></i>Lower</span><span class="muted">than the time before</span></div>`;
 
 // Area strength index over weeks (100 = starting point)
 function indexChart(weeks, index) {
