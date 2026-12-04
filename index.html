@@ -2681,10 +2681,10 @@ let progTabSel = null;
 function defaultTab(k) { return k === 'body' ? 'body' : 'parts'; }
 // One Progress tab per session: the plan's own order, then any other sessions you've logged
 function sessTabs(sessions) {
-  // cardio-only sessions have nothing to compare set by set, so they get no tab
+  // cardio-only sessions have nothing to compare set by set
   const done = new Set(sessions.filter(x => x.entries.some(e => ex(e.exId).type !== 'cardio')).map(x => x.dayName));
-  const planned = activePlan().days.map(d => d.name).filter(n => done.has(n));
-  return [...planned, ...[...done].filter(n => !planned.includes(n))];
+  // only the main days of the plan you're on: no optional days, nothing with cardio in its name, no freestyle or old sessions
+  return activePlan().days.filter(d => !d.optional && !/cardio/i.test(d.name)).map(d => d.name).filter(n => done.has(n));
 }
 function cardTab(k) { const t = (data.progTab || {})[k]; return PROG_TABS.some(x => x[0] === t) ? t : defaultTab(k); }
 function moveCard(k, t) { data.progTab = { ...(data.progTab || {}), [k]: t }; save(); }
