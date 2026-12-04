@@ -162,7 +162,7 @@
   .skey i.up { background: var(--lime); } .skey i.down { background: var(--danger); }
   .chart .fill { fill: var(--lime); opacity: .12; }
   .chart .base { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
-  .area { cursor: pointer; }
+  .area, .sxcard { cursor: pointer; }
   .headline { font-size: 24px; font-weight: 700; margin-top: 4px; }
   .up { color: var(--lime); }
   .down { color: var(--danger); }
@@ -2919,30 +2919,38 @@ function sessPageHtml(sessions, type) {
   const now = list[cmpIdx], was = list[cmpIdx + 1];
   const pairs = swapPairs(now, was), replaced = new Set(Object.values(pairs));
   const ids = [...new Set([...now.entries, ...was.entries].filter(e => ex(e.exId).type !== 'cardio').map(e => e.exId))].filter(id => !replaced.has(id));
-  // One tile per exercise, like the Body tab: top weight, change since last time, a small trend line; tap for the graph and sets
-  const tiles = ids.map(id => {
+  // One card per exercise, like the Body parts cards: change in strength, top weight, the graph; hold to move, tap to see the sets
+  const order = (data.sessExOrder || {})[cmpType] || [];
+  const rank = id => { const i = order.indexOf(id); return i < 0 ? 1000 + ids.indexOf(id) : i; };
+  const doneIds = ids.filter(id => { const a = now.entries.find(e => e.exId === id); return a && topSet(a.sets); }).sort((x, y) => rank(x) - rank(y));
+  const skipped = ids.filter(id => !doneIds.includes(id));
+  const cards = doneIds.map(id => {
     const a = now.entries.find(e => e.exId === id), b = was.entries.find(e => e.exId === id);
-    const ta = a && topSet(a.sets), tb = b && topSet(b.sets);
-    if (!ta) return { id, html: `<button class="btile off" disabled><span class="btl">${esc(ex(id).name)}</span><span class="btv">–</span><span class="btc">not done this time</span></button>` };
+    const ta = topSet(a.sets), tb = b && topSet(b.sets);
     const prev = tb ? { sets: b.sets } : lastAnywhere(id, now.date, now.id);
     const c = changeSets(a.sets, prev && prev.sets);
-    const pts = exHistory(id, finishedSessions().filter(x => x.date <= now.date));
-    const inst = pairs[id] ? `<span class="btc">instead of ${esc(ex(pairs[id]).name)}</span>` : '';
+    const pts = exHistory(id, finishedSessions().filter(x => x.date <= now.date)), cur = pts[pts.length - 1], pp = pts[pts.length - 2];
+    const pct = pp ? Math.round((cur.a / pp.a - 1) * 100) : null, tr = exTrend(cur, pp);
+    const inst = pairs[id] ? ` · instead of ${esc(ex(pairs[id]).name)}` : '';
     const wasLine = tb ? 'was ' + esc(setsText(id, b.sets)) : prev ? `last done ${prettyDate(prev.date)}${prev.from !== cmpType ? ' in ' + esc(prev.from) : ''}: ${esc(setsText(id, prev.sets))}` : 'first time ever';
-    const html = `<button class="btile ${sxOpen === id ? 'on' : ''}" data-sx="${id}"><span class="btl">${esc(ex(id).name)}</span>${inst}<span class="btv">${isAdded(id) ? '+' : ''}${fmtKg(+ta.w)}</span><span class="btc">${prev ? c.t : 'new'}</span>${tileSpark(pts)}</button>`;
-    const graph = `<div class="bgraph">${strengthChart(pts, { id, cur: now.date, mini: true })}<div class="small" style="margin-top:6px"><b>${esc(setsText(id, a.sets))}</b> <span class="muted">${prettyDate(now.date)}</span></div><div class="muted small" style="padding-bottom:8px">${wasLine}</div></div>`;
-    return { id, html, graph };
-  });
-  let grid = ''; for (let i = 0; i < tiles.length; i += 2) { const pair = tiles.slice(i, i + 2); grid += pair.map(t => t.html).join(''); const o = pair.find(t => t.id === sxOpen); if (o) grid += o.graph; }
+    const open = sxOpen === id;
+    return `<div class="pcard" data-pk="${id}"><div class="card sxcard" data-sx="${id}">
+      <div class="row"><div class="grow"><div class="eyebrow">${esc(ex(id).name)}${inst}</div>
+        <div class="headline">${pp ? `<span class="${tr === 'up' ? 'up' : tr === 'down' ? 'down' : ''}">${tr === 'up' ? '▲' : tr === 'down' ? '▼' : '●'} ${Math.abs(pct)}%</span><div class="muted small" style="font-weight:400">${tr === 'up' ? 'stronger' : tr === 'down' ? 'weaker' : 'about the same'} than last time · ${prev ? c.t : ''}</div>` : '<span class="muted">First time</span>'}</div></div>
+        <div class="center"><div class="big-num" style="font-size:28px">${isAdded(id) ? '+' : ''}${fmtKg(+ta.w)}</div><div class="muted tiny">top weight</div></div></div>
+      ${strengthChart(pts, { id, cur: now.date, mini: true })}
+      ${open ? `<div class="more">Hide sets <span class="chev dn">›</span></div><div class="indent small" style="margin-top:6px"><div><b>${esc(setsText(id, a.sets))}</b> <span class="muted">${prettyDate(now.date)}</span></div><div class="muted">${wasLine}</div></div>`
+        : `<div class="more">Show sets <span class="chev">›</span></div>`}
+    </div></div>`;
+  }).join('');
   return `<div id="sesspage">
     <div class="snav"><button class="icon" id="sOlder" aria-label="Older" ${cmpIdx >= list.length - 2 ? 'disabled' : ''}>‹</button>
       <div class="grow center"><b>${prettyDay(now.date)}</b> <span class="muted">vs</span> ${prettyDay(was.date)}<div class="muted tiny">${cmpIdx ? `${cmpIdx} newer ${esc(cmpType)} after this` : `Your latest ${esc(cmpType)} vs the one before`}</div></div>
       <button class="icon" id="sNewer" aria-label="Newer" ${cmpIdx ? '' : 'disabled'}>›</button></div>
-    <div class="eyebrow" style="margin:10px 0 2px">Exercise by exercise</div>
-    <div class="muted small" style="margin:4px 0 8px">Top weight and change since last time · tap one for its graph</div>
-    <div class="btiles">${grid}</div>
+    <div id="sxcards">${cards}</div>
+    ${skipped.length ? `<div class="muted small" style="margin:2px 0 10px">Not done this time: ${skipped.map(id => esc(ex(id).name)).join(', ')}</div>` : ''}
     ${SKEY}
-    <div class="muted tiny">The lines show your strength score (weight and reps combined), so more weight or more reps both count.</div>
+    <div class="muted tiny">The % and the lines use a strength score that combines weight and reps, so more weight or more reps both count. Press and hold a card to move it.</div>
     <button class="link" id="sHist" style="margin:14px auto 18px;display:block">Open this session in History</button>
   </div>`;
 }
@@ -2951,6 +2959,7 @@ function wireSessPage() {
   $('#sOlder').onclick = () => { cmpIdx++; render(); };
   $('#sNewer').onclick = () => { cmpIdx--; render(); };
   $$('[data-sx]').forEach(r => r.onclick = () => { sxOpen = sxOpen === r.dataset.sx ? null : r.dataset.sx; render(); });
+  if ($('#sxcards')) makeSortable($('#sxcards'), keys => { data.sessExOrder = { ...(data.sessExOrder || {}), [cmpType]: keys }; save(); });
   $('#sHist').onclick = () => { const s = finishedSessions().filter(x => x.dayName === cmpType)[cmpIdx]; if (!s) return;
     histOpen.add(s.id); histWeeksOpen = new Set([...(histWeeksOpen || [weekOf(finishedSessions()[0].date)]), weekOf(s.date)]); histJump = weekOf(s.date); tab = 'history'; window.scrollTo(0, 0); render(); };
 }
