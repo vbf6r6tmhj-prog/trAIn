@@ -546,6 +546,28 @@ function lastSwapFor(exId, excludeId) {
   }
   return null;
 }
+// The last time an exercise was done in any session before a date (for swapped-in exercises)
+function lastAnywhere(exId, before, skipId) {
+  for (const x of finishedSessions()) {
+    if (x.id === skipId || x.date >= before) continue;
+    const e = x.entries.find(e => e.exId === exId && working(e.sets).length);
+    if (e) return { date: x.date, from: x.dayName, sets: e.sets };
+  }
+  return null;
+}
+// Exercises in a session that replaced one from the session it's compared with: a Swap, or one new exercise
+// standing in for one dropped exercise for the same muscle. Returns { newId: oldId }.
+function swapPairs(now, was) {
+  const nowIds = now.entries.filter(e => working(e.sets).length).map(e => e.exId), wasIds = was.entries.map(e => e.exId);
+  const added = nowIds.filter(id => !wasIds.includes(id) && ex(id).type !== 'cardio'), dropped = wasIds.filter(id => !nowIds.includes(id) && ex(id).type !== 'cardio');
+  const out = {}, used = new Set();
+  added.forEach(id => { const e = now.entries.find(q => q.exId === id); if (e.swappedFrom && dropped.includes(e.swappedFrom)) { out[id] = e.swappedFrom; used.add(e.swappedFrom); } });
+  added.filter(id => !out[id]).forEach(id => {
+    const m = ex(id).muscle, cands = dropped.filter(d => !used.has(d) && ex(d).muscle === m);
+    if (cands.length === 1 && added.filter(a => !out[a] && ex(a).muscle === m).length === 1) { out[id] = cands[0]; used.add(cands[0]); }
+  });
+  return out;
+}
 // Best top set (heaviest, then most reps) for an exercise, from finished sessions other than skipId
 function bestSetFor(exId, skipId) {
   let b = null;
@@ -1718,6 +1740,21 @@ function trendText() {
 - Upper-body strength (average change in estimated 1-rep max per exercise) over the last 4 weeks: ${tr ? `${tr.pct >= 0 ? '+' : ''}${tr.pct.toFixed(1)}% across ${tr.n} exercises since ${prettyDate(tr.from)}` : 'not enough history'}
 - New personal bests in the last 4 weeks: ${bests.length ? bests.map(b => `${ex(b.exId).name} ${b.top.w}${data.unit} x ${b.top.r} (${prettyDate(b.date)})`).join('; ') : 'none'}`;
 }
+// Exercises in this session that weren't in the last one of its type (swapped in or new): their own last 3 times from any session
+function swapText(s, last) {
+  const pairs = last ? swapPairs(s, last) : {};
+  const ids = s.entries.filter(e => working(e.sets).length && ex(e.exId).type !== 'cardio' && (!last || !last.entries.some(q => q.exId === e.exId))).map(e => e.exId);
+  if (!ids.length) return '';
+  const lines = ids.map(id => {
+    const e = s.entries.find(q => q.exId === id), from = e.swappedFrom || pairs[id];
+    const h = finishedSessions().filter(x => x.id !== s.id && x.date < s.date).map(x => ({ x, e: x.entries.find(q => q.exId === id && working(q.sets).length) })).filter(q => q.e).slice(0, 3);
+    return `- ${ex(id).name}${from ? ` (in place of ${ex(from).name})` : ''}: ${h.length ? h.map(q => `${prettyDate(q.x.date)} in ${q.x.dayName}: ${setsText(id, q.e.sets)}`).join('; ') : 'never done before'}`;
+  });
+  return `Exercises in this session that weren't in the last ${s.dayName}, with their own recent history from any session (newest first). Different exercises' weights aren't comparable, so judge each against its own history:
+${lines.join('\n')}
+
+`;
+}
 function sessionPrompt(s) {
   const all = finishedSessions();
   const prevs = all.filter(x => x.id !== s.id && x.date < s.date && (s.dayId ? x.dayId === s.dayId : x.dayName === s.dayName)).slice(0, 4).reverse();
@@ -1735,7 +1772,7 @@ ${weightText()}
 The last ${prevs.length || ''} ${s.dayName} sessions before this one, oldest first (the last one is "last time"):
 ${prevs.length ? prevs.map(sessionText).join('\n\n') : 'None logged.'}
 
-${longTermText(s.date, s.entries.map(e => e.exId))}
+${swapText(s, prevs[prevs.length - 1])}${longTermText(s.date, s.entries.map(e => e.exId))}
 
 ${trendText()}
 
@@ -1745,7 +1782,7 @@ Start with exactly one line in this form: "Score: progress A/3, effort B/2, work
   choice /2: how well the exercises suit ${who()}'s goals and cover the muscles, accepting sensible variations;
   work /2: a sensible number of working sets for each muscle, not simply the more the better;
   effort /2: only from reps in reserve and notes actually logged. If none were logged, write "effort -/2";
-  progress /3: weights and reps against the recent ${s.dayName} sessions. If there's no earlier ${s.dayName} to compare, write "progress -/2";
+  progress /3: weights and reps against the recent ${s.dayName} sessions. An exercise swapped in for another is judged against its own earlier sets (listed above, from any session), never against the weights of the exercise it replaced. If there's no earlier ${s.dayName} to compare, write "progress -/2";
   week /1: how it fits the week so far and the plan.
   Full marks means well supported by the log, half means useful but with a clear thing to improve, 0 means a clear mismatch the log shows. "-" means it can't be judged from the log, which is never a punishment.
 Then 3 to 5 one-line "-" bullets covering only what matters most: how it went overall, the progress trend across the recent ${s.dayName} sessions (not just last time), and at least one objective point from the evidence, naming the source briefly in plain words.
@@ -2898,13 +2935,18 @@ function sessPageHtml(sessions) {
     return `<div class="bgraph">${pts.length > 1 ? `<div class="muted small">Every ${esc(cmpType)} · ${pts.length} sessions · white dot is ${prettyDate(now.date)}</div>${sessChart(pts, D, now.date)}` : `<div class="muted small" style="padding-bottom:8px">Only logged once so far. The graph builds up from here.</div>`}</div>`; };
   const grid = ds => { let h = ''; for (let i = 0; i < ds.length; i += 2) { const pair = ds.slice(i, i + 2); h += pair.map(tile).join(''); if (pair.some(D => D.k === sessOpen)) h += graph(sessOpen); } return `<div class="btiles">${h}</div>`; };
   const main = nums.slice(0, 4), rest = nums.slice(4);
-  const ids = [...new Set([...now.entries, ...was.entries].filter(e => ex(e.exId).type !== 'cardio').map(e => e.exId))];
+  const pairs = swapPairs(now, was), replaced = new Set(Object.values(pairs));
+  const ids = [...new Set([...now.entries, ...was.entries].filter(e => ex(e.exId).type !== 'cardio').map(e => e.exId))].filter(id => !replaced.has(id));
   const rows = ids.map(id => {
     const a = now.entries.find(e => e.exId === id), b = was.entries.find(e => e.exId === id);
     const ta = a && topSet(a.sets), tb = b && topSet(b.sets);
     if (!ta) return `<div class="cmprow muted"><span class="grow">${esc(ex(id).name)}<div class="tiny">was ${tb ? esc(setsText(id, b.sets)) : 'no sets'}</div></span><span class="chg">not done</span></div>`;
-    const c = changeSets(a.sets, b && b.sets);
-    return `<div class="cmprow" data-cmpex="${id}" style="cursor:pointer"><span class="grow">${esc(ex(id).name)}<div class="small"><b>${esc(setsText(id, a.sets))}</b></div><div class="muted tiny">${tb ? 'was ' + esc(setsText(id, b.sets)) : 'not in the one before'}</div></span><span class="chg ${c.c}">${tb ? c.t : 'new'}</span></div>`;
+    // Not in the one before: compare with its own last time in any session
+    const prev = tb ? { sets: b.sets } : lastAnywhere(id, now.date, now.id);
+    const c = changeSets(a.sets, prev && prev.sets);
+    const inst = pairs[id] ? `<div class="muted tiny">instead of ${esc(ex(pairs[id]).name)}</div>` : '';
+    const wasLine = tb ? 'was ' + esc(setsText(id, b.sets)) : prev ? `last done ${prettyDate(prev.date)}${prev.from !== cmpType ? ' in ' + esc(prev.from) : ''}: ${esc(setsText(id, prev.sets))}` : 'first time ever';
+    return `<div class="cmprow" data-cmpex="${id}" style="cursor:pointer"><span class="grow">${esc(ex(id).name)}${inst}<div class="small"><b>${esc(setsText(id, a.sets))}</b></div><div class="muted tiny">${wasLine}</div></span><span class="chg ${c.c}">${prev ? c.t : 'new'}</span></div>`;
   }).join('');
   return `<div id="sesspage">
     <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:14px">${types.map(t => `<button class="chip ${t === cmpType ? 'on' : ''}" data-cmp="${esc(t)}">${esc(t)}</button>`).join('')}</div>
