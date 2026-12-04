@@ -219,7 +219,7 @@
   .exrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .spark { width: 70px; height: 24px; flex: none; }
   .spark path { fill: none; stroke: var(--lime); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .pct { width: 48px; text-align: right; font-weight: 700; font-size: 14px; }
+  .pct { min-width: 48px; text-align: right; font-weight: 700; font-size: 14px; }
   .mbar { display: grid; grid-template-columns: 92px 1fr 48px; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; }
   .mtrack { height: 10px; border-radius: 5px; background: var(--field); overflow: hidden; }
   .mfill { height: 100%; background: var(--lime); border-radius: 0 4px 4px 0; }
@@ -2939,8 +2939,14 @@ function sessPageHtml(sessions, type) {
         <div class="headline">${pp ? `<span class="${tr === 'up' ? 'up' : tr === 'down' ? 'down' : ''}">${tr === 'up' ? '▲' : tr === 'down' ? '▼' : '●'} ${Math.abs(pct)}%</span><div class="muted small" style="font-weight:400">${tr === 'up' ? 'stronger' : tr === 'down' ? 'weaker' : 'about the same'} than last time · ${prev ? c.t : ''}</div>` : '<span class="muted">First time</span>'}</div></div>
         <div class="center"><div class="big-num" style="font-size:28px">${isAdded(id) ? '+' : ''}${fmtKg(+ta.w)}</div><div class="muted tiny">top weight</div></div></div>
       ${strengthChart(pts, { id, cur: now.date, mini: true })}
-      ${open ? `<div class="more">Hide sets <span class="chev dn">›</span></div><div class="indent small" style="margin-top:6px"><div><b>${esc(setsText(id, a.sets))}</b> <span class="muted">${prettyDate(now.date)}</span></div><div class="muted">${wasLine}</div></div>`
-        : `<div class="more">Show sets <span class="chev">›</span></div>`}
+      ${open ? `<div class="more">Hide details <span class="chev dn">›</span></div><div class="indent">
+          <div class="small" style="margin-top:8px"><b>${esc(setsText(id, a.sets))}</b> <span class="muted">${prettyDate(now.date)}</span></div><div class="muted small">${wasLine}</div>
+          <div class="eyebrow" style="margin:12px 0 0">Each session</div>${exStatRows(id, pts)}
+          <div class="eyebrow" style="margin:12px 0 0">Recent sessions</div>
+          ${pts.slice(-5).reverse().map((q, k, arr) => { const pq = pts[pts.length - 1 - k - 1], ch = pq ? changeSets(q.sets, pq.sets) : null;
+            return `<div class="cmprow"><span class="grow">${prettyDate(q.date)}<div class="muted tiny">${esc(setsText(id, q.sets))}</div></span><span class="chg">${ch ? ch.t : 'first'}</span></div>`; }).join('')}
+        </div>`
+        : `<div class="more">Show details <span class="chev">›</span></div>`}
     </div></div>`;
   }).join('');
   return `<div id="sesspage">
@@ -3021,6 +3027,20 @@ function strengthChart(pts, o = {}) {
     <text x="${x(0)}" y="${H - 5}" class="axis" text-anchor="${n > 1 ? 'start' : 'middle'}">${prettyDate(pts[0].date)}</text>
     ${n > 1 ? `<text x="${x(n - 1)}" y="${H - 5}" class="axis" text-anchor="end">${prettyDate(last.date)}</text>` : ''}
   </svg>${mini ? '' : SKEY}`;
+}
+// Inside an opened exercise card: one row per measure, each with a small graph and the change since the time before
+function exStatRows(id, pts) {
+  const added = isAdded(id) ? '+' : '';
+  const ms = [
+    ['Top weight', q => +q.top.w, v => added + fmtKg(v), (d) => `${d > 0 ? '+' : '−'}${fmtKg(Math.abs(d))}`],
+    ['Total reps', q => working(q.sets).reduce((t, st) => t + (+st.r || 0), 0), v => v, d => `${d > 0 ? '+' : '−'}${Math.abs(d)}`],
+    ['Working sets', q => working(q.sets).length, v => v, d => `${d > 0 ? '+' : '−'}${Math.abs(d)}`],
+    ['Total lifted', q => working(q.sets).reduce((t, st) => t + (+st.w || 0) * (+st.r || 0), 0), v => Math.round(v).toLocaleString('en-GB') + data.unit, (d, b) => `${d > 0 ? '+' : '−'}${Math.abs(Math.round(d / b * 100))}%`],
+  ];
+  return ms.map(([label, f, fmt, dfmt]) => {
+    const vs = pts.map(f), v = vs[vs.length - 1], b = vs[vs.length - 2], d = b == null ? null : Math.round((v - b) * 100) / 100;
+    return `<div class="exrow"><div class="grow">${label}<div class="muted tiny">${fmt(v)} this time${b == null ? '' : ` · ${fmt(b)} before`}</div></div>${spark(vs)}<span class="pct ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d === null ? 'new' : d === 0 ? '=' : dfmt(d, b)}</span></div>`;
+  }).join('');
 }
 // Small trend line inside a tile; the last dot is coloured against the time before
 function tileSpark(pts) {
