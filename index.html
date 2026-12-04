@@ -1291,7 +1291,7 @@ function openSetEdit(s, e, si) {
     <div class="row" style="margin-top:14px;align-items:flex-start">
       <div class="grow"><div class="field-label">${cardio ? 'Level' : isAdded(e.exId) ? 'Added weight' : 'Weight'} <span>${cardio ? '' : isAdded(e.exId) ? '+' + data.unit : data.unit}</span></div>
         <div class="stepper"><button data-st="w:-1">−</button><input type="number" inputmode="decimal" step="any" id="ew" value="${st.w}"><button data-st="w:1">+</button></div>
-        ${halfOk ? `<button class="chip half ${hasHalf(st.w) ? 'on' : ''}" data-half>+0.5kg</button>` : ''}</div>
+        ${halfOk ? `<div class="row" style="gap:6px"><button class="chip half ${hasHalf(st.w) ? 'on' : ''}" data-half>+0.5kg</button><button class="chip half" data-one>+1kg</button></div>` : ''}</div>
       <div class="grow"><div class="field-label">${cardio ? 'Minutes' : 'Reps'}</div>
         <div class="stepper"><button data-st="r:-1">−</button><input type="number" inputmode="numeric" id="er" value="${st.r}"><button data-st="r:1">+</button></div></div></div>
     ${cardio ? '' : `<div class="row" style="margin-top:16px"><div class="grow">Reps in reserve</div>
@@ -1304,6 +1304,7 @@ function openSetEdit(s, e, si) {
       i.value = k === 'w' ? stepW(parseFloat(i.value) || 0, +d, e.exId) : Math.max(0, (parseFloat(i.value) || 0) + +d);
       const h = $('[data-half]', el); if (h) h.classList.toggle('on', hasHalf($('#ew', el).value));
     });
+    if ($('[data-one]', el)) $('[data-one]', el).onclick = () => { const i = $('#ew', el); i.value = Math.round(((parseFloat(i.value) || 0) + 1) * 100) / 100; };
     const hb = $('[data-half]', el); if (hb) {
       $('#ew', el).addEventListener('input', () => hb.classList.toggle('on', hasHalf($('#ew', el).value)));
       hb.onclick = () => { const i = $('#ew', el), w = parseFloat(i.value) || 0; i.value = hasHalf(w) ? w - 0.5 : w + 0.5; hb.classList.toggle('on', hasHalf(i.value)); };
@@ -1419,7 +1420,7 @@ function renderLogging(s) {
       <div class="row" style="margin-top:14px;align-items:flex-start">
         <div class="grow"><div class="field-label">${cardio ? 'Level' : isAdded(en.exId) ? 'Added weight' : 'Weight'} <span>${cardio ? '(optional)' : isAdded(en.exId) ? '+' + data.unit : data.unit}</span></div>
           <div class="stepper"><button data-step="w:-1">−</button><input type="number" inputmode="decimal" step="any" id="dw" value="${draft.w}"><button data-step="w:1">+</button></div>
-          ${halfOk ? `<button class="chip half ${hasHalf(draft.w) ? 'on' : ''}" id="dHalf">+0.5kg</button>` : ''}</div>
+          ${halfOk ? `<div class="row" style="gap:6px"><button class="chip half ${hasHalf(draft.w) ? 'on' : ''}" id="dHalf">+0.5kg</button><button class="chip half" id="dOne">+1kg</button></div>` : ''}</div>
         <div class="grow"><div class="field-label">${cardio ? 'Minutes' : 'Reps'}</div>
           <div class="stepper"><button data-step="r:-1">−</button><input type="number" inputmode="numeric" id="dr" value="${draft.r}"><button data-step="r:1">+</button></div></div>
       </div>
@@ -1495,6 +1496,7 @@ function renderLogging(s) {
   const swap = !e.swappedFrom && lastSwapFor(e.exId, s.id);
   if ($('#reswap')) $('#reswap').onclick = () => { s.entries[fi] = { exId: swap.exId, target: e.target, swappedFrom: e.exId, sets: [] }; draft = null; rerender(); };
   if ($('#dw')) $('#dw').oninput = ev => { draft.w = num(ev.target.value); if ($('#dHalf')) $('#dHalf').classList.toggle('on', hasHalf(draft.w)); };
+  if ($('#dOne')) $('#dOne').onclick = () => { draft.w = Math.round(((+draft.w || 0) + 1) * 100) / 100; $('#dw').value = draft.w; };
   if ($('#dHalf')) $('#dHalf').onclick = () => { const w = +draft.w || 0; draft.w = Math.round((hasHalf(w) ? w - 0.5 : w + 0.5) * 100) / 100; $('#dw').value = draft.w; $('#dHalf').classList.toggle('on', hasHalf(draft.w)); };
   $('#dr').oninput = ev => draft.r = num(ev.target.value);
   $$('[data-step]').forEach(b => b.onclick = () => {
