@@ -161,7 +161,7 @@
   .pcard > .pinner.dragging { transition: none; }
   .pcard > .swipe-x { top: 14px; bottom: 14px; border-radius: 0 16px 16px 0; width: 96px; font-size: 16px; }
   .pcard > .swipe-m { position: absolute; top: 14px; bottom: 14px; right: 96px; width: 96px; border: 0; border-radius: 16px 0 0 16px; background: #2f7fd6; color: #fff; font-size: 16px; font-weight: 700; }
-  .ptabs { display: flex; gap: 6px; margin: 12px 0 2px; overflow-x: auto; scrollbar-width: none; }
+  .ptabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 2px; }
   .ptabs::-webkit-scrollbar { display: none; }
   .ptabs .chip { flex: none; }
   .btiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -2679,7 +2679,8 @@ let progTabSel = null;
 function defaultTab(k) { return k === 'body' ? 'body' : 'parts'; }
 // One Progress tab per session: the plan's own order, then any other sessions you've logged
 function sessTabs(sessions) {
-  const done = new Set(sessions.map(x => x.dayName));
+  // cardio-only sessions have nothing to compare set by set, so they get no tab
+  const done = new Set(sessions.filter(x => x.entries.some(e => ex(e.exId).type !== 'cardio')).map(x => x.dayName));
   const planned = activePlan().days.map(d => d.name).filter(n => done.has(n));
   return [...planned, ...[...done].filter(n => !planned.includes(n))];
 }
