@@ -152,8 +152,11 @@
   .chart .pt.sel .sdot { r: 8; stroke: var(--text); }
   .chart .pt.cur .sdot { stroke: var(--text); stroke-width: 2.5; }
   .chart.mini { margin-top: 4px; }
-  .sxrow { padding: 12px 0 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
-  .sxrow .chg { min-width: 0; }
+  .tspark { width: 100%; height: 26px; margin-top: 6px; overflow: visible; }
+  .tspark path { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .7; stroke-linejoin: round; }
+  .tspark .sdot { stroke-width: 1.5; }
+  button.btile.off { opacity: .5; }
+  .btiles + .skey { margin-top: 12px; }
   .skey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin-top: 6px; }
   .skey i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: var(--muted); }
   .skey i.up { background: var(--lime); } .skey i.down { background: var(--danger); }
@@ -2907,7 +2910,7 @@ function weekBarsHtml() {
 
 // ---------- Progress > Sessions: one session type, latest against the one before (step back through older ones) ----------
 let cmpType = null, cmpIdx = 0;
-const sxOpen = new Set();   // exercises unfolded on the Sessions page
+let sxOpen = null;   // the exercise tile opened on a session tab
 function sessPageHtml(sessions, type) {
   if (cmpType !== type) { cmpType = type; cmpIdx = 0; }
   const list = sessions.filter(x => x.dayName === cmpType);   // newest first
@@ -2916,28 +2919,30 @@ function sessPageHtml(sessions, type) {
   const now = list[cmpIdx], was = list[cmpIdx + 1];
   const pairs = swapPairs(now, was), replaced = new Set(Object.values(pairs));
   const ids = [...new Set([...now.entries, ...was.entries].filter(e => ex(e.exId).type !== 'cardio').map(e => e.exId))].filter(id => !replaced.has(id));
-  const rows = ids.map(id => {
+  // One tile per exercise, like the Body tab: top weight, change since last time, a small trend line; tap for the graph and sets
+  const tiles = ids.map(id => {
     const a = now.entries.find(e => e.exId === id), b = was.entries.find(e => e.exId === id);
     const ta = a && topSet(a.sets), tb = b && topSet(b.sets);
-    if (!ta) return `<div class="cmprow muted"><span class="grow">${esc(ex(id).name)}<div class="tiny">was ${tb ? esc(setsText(id, b.sets)) : 'no sets'}</div></span><span class="chg">not done</span></div>`;
-    // Not in the one before: compare with its own last time in any session
+    if (!ta) return { id, html: `<button class="btile off" disabled><span class="btl">${esc(ex(id).name)}</span><span class="btv">–</span><span class="btc">not done this time</span></button>` };
     const prev = tb ? { sets: b.sets } : lastAnywhere(id, now.date, now.id);
     const c = changeSets(a.sets, prev && prev.sets);
-    const inst = pairs[id] ? `<div class="muted tiny">instead of ${esc(ex(pairs[id]).name)}</div>` : '';
+    const pts = exHistory(id, finishedSessions().filter(x => x.date <= now.date));
+    const inst = pairs[id] ? `<span class="btc">instead of ${esc(ex(pairs[id]).name)}</span>` : '';
     const wasLine = tb ? 'was ' + esc(setsText(id, b.sets)) : prev ? `last done ${prettyDate(prev.date)}${prev.from !== cmpType ? ' in ' + esc(prev.from) : ''}: ${esc(setsText(id, prev.sets))}` : 'first time ever';
-    const pts = exHistory(id, finishedSessions().filter(x => x.date <= now.date)), open = sxOpen.has(id);
-    return `<div class="sxrow" data-sx="${id}"><div class="row" style="align-items:flex-start;gap:8px"><span class="grow">${esc(ex(id).name)}${inst}</span><span class="chg ${c.c}">${prev ? c.t : 'new'}</span><span class="chev ${open ? 'dn' : ''}">›</span></div>
-      ${strengthChart(pts, { id, mini: true, cur: now.date })}
-      ${open ? `<div class="indent small" style="padding-bottom:6px"><div><b>${esc(setsText(id, a.sets))}</b> <span class="muted">${prettyDate(now.date)}</span></div><div class="muted">${wasLine}</div></div>` : ''}</div>`;
-  }).join('');
+    const html = `<button class="btile ${sxOpen === id ? 'on' : ''}" data-sx="${id}"><span class="btl">${esc(ex(id).name)}</span>${inst}<span class="btv">${isAdded(id) ? '+' : ''}${fmtKg(+ta.w)}</span><span class="btc">${prev ? c.t : 'new'}</span>${tileSpark(pts)}</button>`;
+    const graph = `<div class="bgraph">${strengthChart(pts, { id, cur: now.date, mini: true })}<div class="small" style="margin-top:6px"><b>${esc(setsText(id, a.sets))}</b> <span class="muted">${prettyDate(now.date)}</span></div><div class="muted small" style="padding-bottom:8px">${wasLine}</div></div>`;
+    return { id, html, graph };
+  });
+  let grid = ''; for (let i = 0; i < tiles.length; i += 2) { const pair = tiles.slice(i, i + 2); grid += pair.map(t => t.html).join(''); const o = pair.find(t => t.id === sxOpen); if (o) grid += o.graph; }
   return `<div id="sesspage">
     <div class="snav"><button class="icon" id="sOlder" aria-label="Older" ${cmpIdx >= list.length - 2 ? 'disabled' : ''}>‹</button>
       <div class="grow center"><b>${prettyDay(now.date)}</b> <span class="muted">vs</span> ${prettyDay(was.date)}<div class="muted tiny">${cmpIdx ? `${cmpIdx} newer ${esc(cmpType)} after this` : `Your latest ${esc(cmpType)} vs the one before`}</div></div>
       <button class="icon" id="sNewer" aria-label="Newer" ${cmpIdx ? '' : 'disabled'}>›</button></div>
     <div class="eyebrow" style="margin:10px 0 2px">Exercise by exercise</div>
-    <div class="muted tiny">Each line is your strength score for that exercise (weight and reps combined). The ringed dot is this session. Tap an exercise for its sets.</div>
+    <div class="muted small" style="margin:4px 0 8px">Top weight and change since last time · tap one for its graph</div>
+    <div class="btiles">${grid}</div>
     ${SKEY}
-    <div style="margin-top:4px">${rows}</div>
+    <div class="muted tiny">The lines show your strength score (weight and reps combined), so more weight or more reps both count.</div>
     <button class="link" id="sHist" style="margin:14px auto 18px;display:block">Open this session in History</button>
   </div>`;
 }
@@ -2945,7 +2950,7 @@ function wireSessPage() {
   if (!$('#sesspage')) return;
   $('#sOlder').onclick = () => { cmpIdx++; render(); };
   $('#sNewer').onclick = () => { cmpIdx--; render(); };
-  $$('[data-sx]').forEach(r => r.onclick = () => { const id = r.dataset.sx; sxOpen.has(id) ? sxOpen.delete(id) : sxOpen.add(id); render(); });
+  $$('[data-sx]').forEach(r => r.onclick = () => { sxOpen = sxOpen === r.dataset.sx ? null : r.dataset.sx; render(); });
   $('#sHist').onclick = () => { const s = finishedSessions().filter(x => x.dayName === cmpType)[cmpIdx]; if (!s) return;
     histOpen.add(s.id); histWeeksOpen = new Set([...(histWeeksOpen || [weekOf(finishedSessions()[0].date)]), weekOf(s.date)]); histJump = weekOf(s.date); tab = 'history'; window.scrollTo(0, 0); render(); };
 }
@@ -3007,6 +3012,13 @@ function strengthChart(pts, o = {}) {
     <text x="${x(0)}" y="${H - 5}" class="axis" text-anchor="${n > 1 ? 'start' : 'middle'}">${prettyDate(pts[0].date)}</text>
     ${n > 1 ? `<text x="${x(n - 1)}" y="${H - 5}" class="axis" text-anchor="end">${prettyDate(last.date)}</text>` : ''}
   </svg>${mini ? '' : SKEY}`;
+}
+// Small trend line inside a tile; the last dot is coloured against the time before
+function tileSpark(pts) {
+  if (pts.length < 2) return '<svg class="tspark" viewBox="0 0 100 26"></svg>';
+  const vs = pts.map(p => p.a), lo = Math.min(...vs), hi = Math.max(...vs), sp = hi - lo || 1, n = pts.length;
+  const x = i => 4 + i / (n - 1) * 88, y = v => 22 - (v - lo) / sp * 18;
+  return `<svg class="tspark" viewBox="0 0 100 26"><path d="${vs.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/><circle cx="${x(n - 1)}" cy="${y(vs[n - 1])}" r="3.5" class="sdot ${exTrend(pts[n - 1], pts[n - 2])}"/></svg>`;
 }
 const SKEY = `<div class="skey"><span><i class="sdot up"></i>Better</span><span><i class="sdot same"></i>About the same</span><span><i class="sdot down"></i>Lower</span><span class="muted">than the time before</span></div>`;
 
