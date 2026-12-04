@@ -147,6 +147,10 @@
   .chart .hit { fill: transparent; cursor: pointer; }
   .chart .pt.sel .dot { r: 7; fill: var(--text); }
   .chart .bar { fill: var(--lime); }
+  .chart .rbar { fill: #6f9fd0; }
+  .chart .key { fill: var(--muted); font-size: 12px; font-weight: 600; }
+  .chart .kw { fill: var(--lime); } .chart .kr { fill: #6f9fd0; }
+  .chart.wr .pt.sel .rbar { fill: #9cc1e6; }
   .chart .fill { fill: var(--lime); opacity: .12; }
   .chart .base { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
   .area { cursor: pointer; }
@@ -2493,7 +2497,7 @@ function openSummary(s) {
 }
 
 // ---------- Progress ----------
-let progEx = null, progMetric = 'all', openArea = null;
+let progEx = null, openArea = null;
 const e1rm = (w, r) => (+w || 0) * (1 + (+r || 0) / 30);  // Epley estimate
 const weekOf = date => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dstr(d); };
 const fmtKg = v => (Math.round(v * 10) / 10) + data.unit;
@@ -2942,33 +2946,63 @@ function toggleExerciseChart(row, id) {
   const host = document.createElement('div'); host.className = 'exinline'; host.onclick = ev => ev.stopPropagation();
   row.after(host); row.classList.add('exopen'); progEx = id; openExerciseChart(host);
 }
+let exLogOpen = false;
 function openExerciseChart(host) {
   const draw = () => {
-    const pts = exHistory(progEx, finishedSessions()).map(p => ({ ...p, v: progMetric === 'top' ? +p.top.w : progMetric === 'e1rm' ? p.e : p.a }));
+    const pts = exHistory(progEx, finishedSessions()).map(p => ({ ...p, reps: working(p.sets).reduce((t, st) => t + (+st.r || 0), 0) }));
     $('#exsheet').innerHTML = `
       ${host ? '' : `<div class="row"><h2 class="grow">${esc(ex(progEx).name)}</h2><button class="icon" data-x>✕</button></div>`}
-      <div class="row" style="margin-top:6px">
-        <button class="chip ${progMetric === 'all' ? 'on' : ''}" data-metric="all">Weight and reps</button>
-        <button class="chip ${progMetric === 'top' ? 'on' : ''}" data-metric="top">Top weight</button>
-        <button class="chip ${progMetric === 'e1rm' ? 'on' : ''}" data-metric="e1rm">Best set</button></div>
-      ${progMetric === 'all' ? '<div class="muted tiny" style="margin-top:6px">Goes up when you add weight or reps on any of your 3 best sets.</div>' : ''}
-      ${lineChart(pts)}
-      <div id="ptip" class="muted small" style="min-height:22px;margin-top:4px">Tap a point for that session.</div>
-      <div class="eyebrow" style="margin-top:12px">Every session</div>
-      ${(() => { let bw = -1, br = -1; const rows = pts.map((p, i) => { const pb = i > 0 && (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)); if (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)) { bw = +p.top.w; br = +p.top.r; }
+      ${weightRepsChart(pts)}
+      <div id="ptip" class="muted small" style="min-height:22px;margin-top:4px">Tap a session for its sets.</div>
+      <div class="more" id="exLog" style="margin-top:8px">${exLogOpen ? 'Hide' : 'Every'} session <span class="chev ${exLogOpen ? 'dn' : ''}">›</span></div>
+      ${exLogOpen ? `<div class="indent">${(() => { let bw = -1, br = -1; const rows = pts.map((p, i) => { const pb = i > 0 && (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)); if (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)) { bw = +p.top.w; br = +p.top.r; }
           const c = changeSets(p.sets, i ? pts[i - 1].sets : null);
           return `<div class="cmprow"><span class="grow">${prettyDate(p.date)}${pb ? ' <span class="lime">★</span>' : ''}<div class="muted tiny">${esc(setsText(progEx, p.sets))}</div></span><span class="chg ${c.c}">${i ? c.t : 'first'}</span></div>`; });
-        return rows.reverse().join(''); })()}`;
+        return rows.reverse().join(''); })()}</div>` : ''}`;
     if ($('[data-x]', $('#exsheet'))) $('[data-x]', $('#exsheet')).onclick = closeSheet;
-    $$('[data-metric]', $('#exsheet')).forEach(b => b.onclick = () => { progMetric = b.dataset.metric; draw(); });
+    $('#exLog').onclick = () => { exLogOpen = !exLogOpen; draw(); };
     $$('[data-pt]', $('#exsheet')).forEach(c => c.onclick = () => {
       const p = pts[+c.dataset.pt];
       $$('[data-pt]', $('#exsheet')).forEach(x => x.classList.toggle('sel', x === c));
-      $('#ptip').innerHTML = `<b style="color:var(--text)">${prettyDay(p.date)}</b> · ${esc(setsText(progEx, p.sets))}${progMetric !== 'top' ? ` · score ${fmtKg(p.v)}` : ''}`;
+      $('#ptip').innerHTML = `<b style="color:var(--text)">${prettyDay(p.date)}</b> · ${esc(setsText(progEx, p.sets))}`;
     });
   };
   if (host) host.innerHTML = '<div id="exsheet"></div>'; else sheet('<div id="exsheet"></div>');
   draw();
+}
+// One picture per exercise: top weight as a line, total reps as bars underneath, sharing the same sessions
+function weightRepsChart(pts) {
+  if (!pts.length) return '<p class="muted">No sets logged for this exercise yet.</p>';
+  const W = 340, L = 34, R = 46, T = 22, H1 = 96, G = 30, H2 = 54, B = 20, H = T + H1 + G + H2 + B, n = pts.length;
+  const added = isAdded(progEx), u = added ? '+' : '';
+  const ws = pts.map(p => +p.top.w), rs = pts.map(p => p.reps);
+  let lo = Math.min(...ws), hi = Math.max(...ws);
+  const step = niceStep(Math.max(hi - lo, 2.5) / 2); lo = Math.max(0, Math.floor(lo / step) * step - (hi === lo ? step : 0)); hi = Math.ceil(hi / step) * step + (hi === lo ? step : 0);
+  if (hi === lo) hi = lo + step;
+  const cw = (W - L - R) / n, x = i => L + cw * (i + 0.5);
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * H1;
+  const rTop = T + H1 + G, rMax = Math.max(1, ...rs), bh = v => (v / rMax) * (H2 - 14);
+  const bw = Math.min(26, cw * 0.6), base = rTop + H2;
+  const ticks = [lo, hi];
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(+p.top.w).toFixed(1)}`).join(' ');
+  const showR = i => n <= 8 || i === n - 1 || i === 0;
+  const last = n - 1;
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart wr" role="img" aria-label="${esc(ex(progEx).name)}: top weight and total reps each session">
+    <text x="${L}" y="12" class="key"><tspan class="kw">●</tspan> Top weight ${data.unit}</text>
+    ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${Math.round(v * 10) / 10}</text>`).join('')}
+    ${n > 1 ? `<path d="${path}" class="line"/>` : ''}
+    <text x="${L}" y="${rTop - 8}" class="key"><tspan class="kr">■</tspan> Total reps</text>
+    <line x1="${L}" x2="${W - R}" y1="${base}" y2="${base}" class="grid"/>
+    ${pts.map((p, i) => { const h = bh(p.reps), bx = x(i) - bw / 2, by = base - h, r = Math.min(4, bw / 2, h);
+      return `<g data-pt="${i}" class="pt">
+        <rect x="${x(i) - cw / 2}" y="${T - 6}" width="${cw}" height="${H - T}" class="hit"/>
+        ${h ? `<path d="M${bx},${base} V${by + r} Q${bx},${by} ${bx + r},${by} H${bx + bw - r} Q${bx + bw},${by} ${bx + bw},${by + r} V${base} Z" class="rbar"/>` : ''}
+        ${showR(i) ? `<text x="${x(i)}" y="${by - 4}" class="axis" text-anchor="middle">${p.reps}</text>` : ''}
+        <circle cx="${x(i)}" cy="${y(+p.top.w)}" r="5" class="dot"/></g>`; }).join('')}
+    <text x="${x(last) + 9}" y="${y(+pts[last].top.w) + 4}" class="lab">${u}${fmtKg(+pts[last].top.w)}</text>
+    <text x="${x(0)}" y="${H - 4}" class="axis" text-anchor="${n > 1 ? 'start' : 'middle'}">${prettyDate(pts[0].date)}</text>
+    ${n > 1 ? `<text x="${x(last)}" y="${H - 4}" class="axis" text-anchor="end">${prettyDate(pts[last].date)}</text>` : ''}
+  </svg>`;
 }
 
 // Area strength index over weeks (100 = starting point)
