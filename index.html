@@ -172,6 +172,9 @@
   .btl { font-size: 13px; color: var(--muted); font-weight: 600; }
   .btv { font-family: 'Barlow Condensed', -apple-system, sans-serif; font-size: 30px; font-weight: 700; line-height: 1.1; }
   .btc { font-size: 13px; color: var(--muted); } .btc.up { color: var(--lime); } .btc.down { color: var(--danger); }
+  .spick { position: relative; display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; font-family: 'Barlow Condensed', -apple-system, sans-serif; font-size: 26px; font-weight: 700; text-transform: uppercase; }
+  .spick .chev { color: var(--lime); font-size: 22px; }
+  .spick select { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
   .snav { display: flex; align-items: center; gap: 8px; margin: 12px 0 8px; }
   .snav .icon:disabled { opacity: .25; }
   .chart .pt.cur .dot { r: 6; fill: var(--text); }
@@ -2884,59 +2887,14 @@ function weekBarsHtml() {
 }
 
 // ---------- Progress > Sessions: one session type, latest against the one before (step back through older ones) ----------
-let cmpType = null, cmpIdx = 0, sessOpen = null, sessMore = false;
-const sessMins = x => x.startedAt && x.endedAt ? Math.round((new Date(x.endedAt) - new Date(x.startedAt)) / 60000) : null;
-const fmtN = n => Math.round(n).toLocaleString('en-GB');
-// Each number the page can show. up: true = higher is better, null = neither
-const SESS_NUMS = [
-  { k: 'vol', label: 'Total lifted', v: x => liftVol(x) || null, fmt: v => fmtN(v) + data.unit, up: true, pct: true },
-  { k: 'sets', label: 'Working sets', v: x => workingCount(x) || null, fmt: v => v, up: true },
-  { k: 'reps', label: 'Total reps', v: x => x.entries.reduce((n, e) => ex(e.exId).type === 'cardio' ? n : n + working(e.sets).reduce((m, st) => m + (+st.r || 0), 0), 0) || null, fmt: v => v, up: true },
-  { k: 'mins', label: 'Time', v: x => { const m = sessMins(x); return m > 0 ? m : null; }, fmt: v => v + ' min', up: null },
-  { k: 'score', label: 'AI report score', v: x => x.ai ? splitScore(x.ai.text).score : null, fmt: v => v + '/10', up: true },
-  { k: 'effort', label: 'Your effort rating', v: x => x.effort || null, fmt: v => v + '/10', up: null },
-  { k: 'exn', label: 'Exercises', v: x => x.entries.filter(e => working(e.sets).length).length || null, fmt: v => v, up: null },
-];
-function sessChange(D, now, was) {
-  if (now == null || was == null) return { t: was == null ? 'not logged last time' : '', c: '' };
-  const ch = now - was;
-  if (!ch) return { t: 'same as last time', c: '' };
-  const t = D.pct && was ? `${Math.abs(Math.round(ch / was * 100))}%` : D.k === 'mins' ? `${Math.abs(ch)} min` : D.k === 'vol' ? fmtN(Math.abs(ch)) + data.unit : `${Math.abs(Math.round(ch * 10) / 10)}`;
-  return { t: `${ch > 0 ? '▲' : '▼'} ${t}`, c: D.up == null ? '' : (ch > 0) === D.up ? 'up' : 'down' };
-}
-function sessChart(pts, D, curDate) {
-  const W = 340, H = 150, L = 40, R = 60, T = 12, B = 24;
-  const vs = pts.map(p => p.v);
-  let lo = Math.min(...vs), hi = Math.max(...vs);
-  const step = niceStep(Math.max(hi - lo, Math.abs(hi) * 0.02, 1) / 3); lo = Math.max(0, Math.floor((lo - step / 2) / step) * step); hi = Math.ceil((hi + step / 2) / step) * step;
-  const t0 = new Date(pts[0].date).getTime(), t1 = new Date(pts[pts.length - 1].date).getTime();
-  const x = d => t1 === t0 ? (L + W - R) / 2 : L + ((new Date(d).getTime() - t0) / (t1 - t0)) * (W - R - L);
-  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const ticks = []; for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(v);
-  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-  const last = pts[pts.length - 1], tick = v => v >= 10000 ? Math.round(v / 1000) + 'k' : Math.round(v * 10) / 10;
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(D.label)} over time">
-    ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${tick(v)}</text>`).join('')}
-    <path d="${path}" class="line"/>
-    ${pts.map(p => `<g class="pt ${p.date === curDate ? 'cur' : ''}"><circle cx="${x(p.date)}" cy="${y(p.v)}" r="4" class="dot"/></g>`).join('')}
-    <text x="${x(last.date) + 9}" y="${y(last.v) + 4}" class="lab">${D.fmt(last.v)}</text>
-    <text x="${L}" y="${H - 5}" class="axis">${prettyDate(pts[0].date)}</text><text x="${W - R}" y="${H - 5}" class="axis" text-anchor="end">${prettyDate(last.date)}</text>
-  </svg>`;
-}
+let cmpType = null, cmpIdx = 0;
 function sessPageHtml(sessions) {
   const types = [...new Set(sessions.map(x => x.dayName))].filter(k => sessions.filter(x => x.dayName === k).length >= 2);
-  if (!types.length) return `<div id="sesspage"><div class="card"><p class="muted small" style="margin:0">Once you've done the same session twice, this page shows the latest one against the one before, number by number and exercise by exercise.</p></div></div>`;
+  if (!types.length) return `<div id="sesspage"><div class="card"><p class="muted small" style="margin:0">Once you've done the same session twice, this page shows the latest one against the one before, exercise by exercise.</p></div></div>`;
   if (!types.includes(cmpType)) { cmpType = types[0]; cmpIdx = 0; }
   const list = sessions.filter(x => x.dayName === cmpType);   // newest first
   cmpIdx = Math.max(0, Math.min(cmpIdx, list.length - 2));
   const now = list[cmpIdx], was = list[cmpIdx + 1];
-  const nums = SESS_NUMS.filter(D => D.v(now) != null);
-  const tile = D => { const c = sessChange(D, D.v(now), D.v(was));
-    return `<button class="btile ${sessOpen === D.k ? 'on' : ''}" data-sk="${D.k}"><span class="btl">${esc(D.label)}</span><span class="btv">${D.fmt(D.v(now))}</span><span class="btc ${c.c}">${c.t}</span></button>`; };
-  const graph = k => { const D = SESS_NUMS.find(q => q.k === k), pts = list.slice().reverse().map(x => ({ date: x.date, v: D.v(x) })).filter(p => p.v != null);
-    return `<div class="bgraph">${pts.length > 1 ? `<div class="muted small">Every ${esc(cmpType)} · ${pts.length} sessions · white dot is ${prettyDate(now.date)}</div>${sessChart(pts, D, now.date)}` : `<div class="muted small" style="padding-bottom:8px">Only logged once so far. The graph builds up from here.</div>`}</div>`; };
-  const grid = ds => { let h = ''; for (let i = 0; i < ds.length; i += 2) { const pair = ds.slice(i, i + 2); h += pair.map(tile).join(''); if (pair.some(D => D.k === sessOpen)) h += graph(sessOpen); } return `<div class="btiles">${h}</div>`; };
-  const main = nums.slice(0, 4), rest = nums.slice(4);
   const pairs = swapPairs(now, was), replaced = new Set(Object.values(pairs));
   const ids = [...new Set([...now.entries, ...was.entries].filter(e => ex(e.exId).type !== 'cardio').map(e => e.exId))].filter(id => !replaced.has(id));
   const rows = ids.map(id => {
@@ -2951,14 +2909,12 @@ function sessPageHtml(sessions) {
     return `<div class="cmprow" data-cmpex="${id}" style="cursor:pointer"><span class="grow">${esc(ex(id).name)}${inst}<div class="small"><b>${esc(setsText(id, a.sets))}</b></div><div class="muted tiny">${wasLine}</div></span><span class="chg ${c.c}">${prev ? c.t : 'new'}</span></div>`;
   }).join('');
   return `<div id="sesspage">
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:14px">${types.map(t => `<button class="chip ${t === cmpType ? 'on' : ''}" data-cmp="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <label class="spick"><span class="grow">${esc(cmpType)}</span><span class="chev dn">›</span>
+      <select id="sType" aria-label="Session">${types.map(t => `<option ${t === cmpType ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
     <div class="snav"><button class="icon" id="sOlder" aria-label="Older" ${cmpIdx >= list.length - 2 ? 'disabled' : ''}>‹</button>
       <div class="grow center"><b>${prettyDay(now.date)}</b> <span class="muted">vs</span> ${prettyDay(was.date)}<div class="muted tiny">${cmpIdx ? `${cmpIdx} newer ${esc(cmpType)} after this` : `Your latest ${esc(cmpType)} vs the one before`}</div></div>
       <button class="icon" id="sNewer" aria-label="Newer" ${cmpIdx ? '' : 'disabled'}>›</button></div>
-    <div class="muted small" style="margin:4px 0 8px">Tap a number for its graph</div>
-    ${grid(main)}
-    ${rest.length ? `<div class="more" id="sMore" style="margin-top:12px">${sessMore ? 'Hide' : 'More'} numbers (${rest.length}) <span class="chev ${sessMore ? 'dn' : ''}">›</span></div>${sessMore ? `<div class="indent">${grid(rest)}</div>` : ''}` : ''}
-    <div class="eyebrow" style="margin:18px 0 2px">Exercise by exercise</div>
+    <div class="eyebrow" style="margin:10px 0 2px">Exercise by exercise</div>
     <div class="muted tiny">Weight change is your top set, reps change is all sets added up. Tap one for its graph.</div>
     <div style="margin-top:4px">${rows}</div>
     <button class="link" id="sHist" style="margin:14px auto 18px;display:block">Open this session in History</button>
@@ -2966,9 +2922,7 @@ function sessPageHtml(sessions) {
 }
 function wireSessPage() {
   if (!$('#sesspage')) return;
-  $$('[data-cmp]').forEach(b => b.onclick = () => { if (cmpType !== b.dataset.cmp) { cmpType = b.dataset.cmp; cmpIdx = 0; } render(); });
-  $$('[data-sk]').forEach(b => b.onclick = () => { sessOpen = sessOpen === b.dataset.sk ? null : b.dataset.sk; render(); });
-  if ($('#sMore')) $('#sMore').onclick = () => { sessMore = !sessMore; render(); };
+  $('#sType').onchange = ev => { cmpType = ev.target.value; cmpIdx = 0; render(); };
   $('#sOlder').onclick = () => { cmpIdx++; render(); };
   $('#sNewer').onclick = () => { cmpIdx--; render(); };
   $$('[data-cmpex]').forEach(r => r.onclick = ev => { ev.stopPropagation(); toggleExerciseChart(r, r.dataset.cmpex); });
