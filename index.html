@@ -2681,7 +2681,13 @@ function overallCardHtml(aSess, aWeeks, aLast) {
   const tot = cnt.up + cnt.same + cnt.down;
   const open = openArea === 'Overall';
   const wk = aWeeks.slice(Math.max(0, upto - 12), upto);
-  const inWk = w => aSess.filter(x => weekOf(x.date) === w);
+  const thisWk = aLast === weekStart();
+  // A week still in progress is compared with last week up to the same weekday, so a part week isn't 'down'
+  const lastWkTo = (() => { const d = new Date(todayStr() + 'T12:00:00'); d.setDate(d.getDate() - 7); return dstr(d); })();
+  const todayName = new Date(todayStr() + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
+  const inWkAll = w => aSess.filter(x => weekOf(x.date) === w);
+  let cut = null; // set to a date to count only sessions up to and including that day
+  const inWk = w => inWkAll(w).filter(x => !cut || x.date <= cut);
   const lifts = x => x.entries.filter(e => ex(e.exId).type !== 'cardio');
   const rows = [
     ['Total lifted', w => inWk(w).reduce((t, x) => t + liftVol(x), 0), v => Math.round(v).toLocaleString('en-GB') + data.unit, (d, b) => `${d > 0 ? '+' : '−'}${Math.abs(Math.round(d / b * 100))}%`],
@@ -2689,16 +2695,19 @@ function overallCardHtml(aSess, aWeeks, aLast) {
     ['Working sets', w => inWk(w).reduce((t, x) => t + lifts(x).reduce((m, e) => m + working(e.sets).length, 0), 0), v => v, d => `${d > 0 ? '+' : '−'}${Math.abs(d)}`],
     ['Sessions', w => inWk(w).length, v => v, d => `${d > 0 ? '+' : '−'}${Math.abs(d)}`],
   ];
-  const thisWk = aLast === weekStart();
   return `<div class="card area" data-area="Overall">
     <div class="row"><div class="grow"><div class="eyebrow">Overall progress</div>
       <div class="headline">${ch === null ? '<span class="muted">Not enough history yet</span>' : `<span class="${up ? 'up' : down ? 'down' : ''}">${up ? '▲' : down ? '▼' : '●'} ${Math.abs(Math.round(ch))}%</span><div class="muted small" style="font-weight:400">${up ? 'stronger' : down ? 'weaker' : 'about the same'} across all exercises since ${prettyDate(aWeeks.find((w, i) => st.index[i].v !== null))}</div>`}</div></div></div>
     ${indexChart(aWeeks.slice(0, upto), st.index.slice(0, upto))}
     ${tot ? `<div class="small" style="margin-top:8px">${thisWk ? 'This week' : 'Week of ' + prettyDate(aLast)}, against the time before:</div>
       <div class="skey" style="margin-top:4px"><span><i class="up"></i>${cnt.up} better</span><span><i></i>${cnt.same} about the same</span><span><i class="down"></i>${cnt.down} lower</span></div>` : ''}
-    ${open ? `<div class="more">Hide weekly totals <span class="chev dn">›</span></div><div class="indent"><div class="eyebrow" style="margin:8px 0 0">Each week${thisWk ? ' (this week so far)' : ''}</div>
-      ${rows.map(([label, f, fmt, dfmt]) => { const vs = wk.map(f), v = vs[vs.length - 1], b = vs[vs.length - 2], d = b == null ? null : v - b;
-        return `<div class="exrow"><div class="grow">${label}<div class="muted tiny">${fmt(v)} ${thisWk ? 'so far' : 'that week'}${b == null ? '' : ` · ${fmt(b)} the week before`}</div></div>${spark(vs)}<span class="pct ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d === null ? 'new' : d === 0 ? '=' : dfmt(d, b)}</span></div>`; }).join('')}</div>`
+    ${open ? `<div class="more">Hide weekly totals <span class="chev dn">›</span></div><div class="indent"><div class="eyebrow" style="margin:8px 0 0">Each week</div>
+      ${thisWk && wk.length > 1 ? `<div class="muted tiny" style="margin-top:2px">This week so far against last week up to ${todayName}. The small graphs show full weeks.</div>` : ''}
+      ${rows.map(([label, f, fmt, dfmt]) => { const vs = wk.map(f), v = vs[vs.length - 1];
+        // part week: last week only up to the same day; full weeks: the whole week before
+        let b = vs[vs.length - 2]; if (thisWk && b != null) { cut = lastWkTo; b = f(wk[wk.length - 2]); cut = null; }
+        const d = b == null ? null : v - b, line = thisWk && vs.length > 2 ? vs.slice(0, -1) : vs;
+        return `<div class="exrow"><div class="grow">${label}<div class="muted tiny">${fmt(v)} ${thisWk ? 'so far' : 'that week'}${b == null ? '' : ` · ${fmt(b)} ${thisWk ? 'by ' + todayName + ' last week' : 'the week before'}`}</div></div>${spark(line)}<span class="pct ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d === null ? 'new' : d === 0 ? '=' : b === 0 ? '▲' : dfmt(d, b)}</span></div>`; }).join('')}</div>`
       : `<div class="more">Show weekly totals <span class="chev">›</span></div>`}
   </div>`;
 }
