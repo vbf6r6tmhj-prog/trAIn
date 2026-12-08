@@ -1791,6 +1791,8 @@ ${prevs.length ? prevs.map(sessionText).join('\n\n') : 'None logged.'}
 
 ${swapText(s, prevs[prevs.length - 1])}${longTermText(s.date, s.entries.map(e => e.exId))}
 
+${exTrendText(s.entries.filter(e => e.sets.length).map(e => e.exId))}
+
 ${trendText()}
 
 Write a short, high-level report on the ${s.dayName} session on ${prettyDay(s.date)}. ${who()} wants the big picture, not detail.
@@ -1807,7 +1809,14 @@ Then one line starting "**Next time:**" that sums up the plan for the next ${s.d
 Under 120 words in total. No headings, no tables, no exercise-by-exercise breakdown.
 Finally, after everything else, add a block the app reads (it isn't shown to ${who()} and doesn't count towards the word limit). These are the only aims ${who()} sees in the gym next time, shown on each exercise, so they must carry all of your advice for the next ${s.dayName}:
 - a line "TARGETS"
-- then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is concrete weight and reps per set for next time, based on the trend across the recent ${s.dayName} sessions and any reps in reserve logged, for example "82.5kg x 10, 10, 10" or "20 min at level 8". Progress by evidence, not by habit: ${who()} works in a rep range of 10 to 12 on every lift, compound or isolation. Use double progression: once every set reaches 12, add load, roughly 2 to 10% as the ACSM position stand on progression suggests (more when the reps went well past 12 or there were plenty of reps in reserve), choosing a weight that lands at 10 to 12 reps. Never set a target above 12 reps; past 12 the answer is more weight, not more reps. Write targets the way a coach prescribes them: the same weight and the same rep number on every set, for example "97.5kg x 10, 10, 10", never uneven numbers like "18, 17, 18". Don't creep up one rep on one set: if staying at the same weight, set one rep number for all sets, based on the best set. A set to failure means hold the weight. If you want a change, put it in that exercise's target, for example "add a 4th set: 60kg x 10, 10, 10, 10" or "drop to 2 sets: 25kg x 12, 12". Keep each target under 12 words.
+- then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is concrete weight and reps per set for next time, based on the trend across the recent ${s.dayName} sessions and any reps in reserve logged, for example "82.5kg x 10, 10, 10" or "20 min at level 8". Progress by evidence and by how each exercise is actually going, not by one formula. ${who()} works in 10 to 12 reps on every lift. Read "How each exercise is going" above and set each target to fit its trend:
+  climbing: double progression. Once every set reaches 12, add load, roughly 2 to 10% as the ACSM position stand on progression suggests, more when reps went well past 12 or there were plenty of reps in reserve, choosing a weight that lands at 10 to 12 reps. Below 12, keep the weight and set one rep number for all sets based on the best set;
+  reps well past 12: a big jump now, to a weight that lands at 10 to 12;
+  weight just went up, settling in: same weight, 10 on every set;
+  last jump too big: back to the previous weight for 12s, then a smaller step;
+  stalled: change one thing, and say why in the target. If the muscle gets fewer than about 10 working sets a week, add a set (more weekly sets means more growth, up to about 20). Otherwise, for a compound lift, a heavier block of about 8 reps for a few weeks (growth is similar across rep ranges when sets are hard); for an isolation lift, suggest a swap to a similar exercise;
+  strength down two sessions running: hold, and match the recent best session before adding weight. Don't guess why (sleep, stress, effort) unless the notes say so.
+Never set a target above 12 reps; past 12 the answer is more weight, not more reps. Write targets the way a coach prescribes them: the same weight and the same rep number on every set, for example "97.5kg x 10, 10, 10", never uneven numbers like "18, 17, 18". A set to failure means hold the weight. If you want a change, put it in that exercise's target, for example "add a 4th set: 60kg x 10, 10, 10, 10" or "drop to 2 sets: 25kg x 12, 12". Keep each target under 12 words.
 - to suggest a new exercise, add a line "- ADD Exercise name: target", using an exact name from this library: ${data.exercises.filter(x => x.type !== 'cardio').map(x => x.name).join(', ')}. At most one ADD line, and only if it really helps.`;
 }
 
@@ -2000,6 +2009,62 @@ function coachAdds(s) {
 }
 // One aim per exercise. 1) the coach's target from the last report on this session type;
 // 2) otherwise worked out from last time: hit the top of the rep range on every set -> add weight, else add a rep.
+// ---------- Progress-aware aims (8 Dec) ----------
+// Reads one exercise's last few sessions and says how it is going, so the aim can respond to real progress
+// rather than one formula. Shared by the app's own aims and the coach report prompt, so both agree.
+//  climbing  - strength score (avg e1RM of best 3 sets) still going up: keep double progression going
+//  overshoot - reps well past 12 at this weight: a big jump straight away
+//  newweight - weight just went up and reps fell below 10: settle in at the new weight before pushing
+//  toobig    - weight just went up and reps fell to 7 or fewer: go back to the old weight and rebuild
+//  stalled   - same weight for 3 sessions and the last one no better (total reps) than the two before: change one thing (a set, a heavier block, or a swap)
+//  dropping  - strength down two sessions running: hold at your recent best, don't push the weight
+// Evidence: volume dose-response (more weekly sets per muscle -> more growth, to about 20; Schoenfeld 2017, Pelland 2024);
+// similar growth across rep ranges when sets are hard (Schoenfeld 2021), so a heavier block for a stalled lift is fair;
+// progressive overload by 2-10% once the target reps are beaten (ACSM 2009).
+// Working sets for a muscle in the 7 days up to the last time it was trained (so a week off doesn't read as 0)
+function muscleWeekSets(muscle, excludeId) {
+  const list = finishedSessions().filter(s => s.id !== excludeId && s.entries.some(e => ex(e.exId).muscle === muscle && working(e.sets).length));
+  if (!list.length) return 0;
+  const end = list[0].date, d = new Date(end + 'T12:00:00'); d.setDate(d.getDate() - 6); const from = dstr(d);
+  let n = 0;
+  list.filter(s => s.date >= from && s.date <= end).forEach(s => s.entries.forEach(e => { if (ex(e.exId).muscle === muscle) n += working(e.sets).length; }));
+  return n;
+}
+function exTrendInfo(exId, excludeId) {
+  const x = ex(exId); if (x.type === 'cardio') return null;
+  const h = exHistory(exId, finishedSessions().filter(s => s.id !== excludeId)).slice(-6);   // oldest first
+  if (!h.length) return null;
+  const topOf = p => { const ws = working(p.sets).filter(st => st.w !== '' && +st.r > 0); const w = Math.max(...ws.map(st => +st.w)); return { w, reps: ws.filter(st => +st.w === w).map(st => +st.r), n: ws.length }; };
+  const pts = h.map(p => ({ ...p, t: topOf(p) })), L = pts[pts.length - 1], P = pts[pts.length - 2];
+  const info = { exId, pts, last: L, weekSets: muscleWeekSets(x.muscle, excludeId), muscle: x.muscle };
+  const minR = Math.min(...L.t.reps), maxR = Math.max(...L.t.reps);
+  if (maxR >= REP_HI + 4) return { ...info, status: 'overshoot' };
+  if (P && L.t.w > P.t.w) {
+    if (minR <= REP_LO - 3) return { ...info, status: 'toobig', back: P };
+    if (minR < REP_LO) return { ...info, status: 'newweight' };
+  }
+  if (pts.length >= 3) {
+    const a = pts.slice(-3), b = pts.slice(-3, -1);
+    const sum = p => p.t.reps.reduce((x, y) => x + y, 0);
+    const sameW = a.every(p => p.t.w === L.t.w), gain = sum(L) > Math.max(...b.map(sum));   // no more reps than the best of the two before
+    if (L.a < P.a * 0.97 && P.a < a[0].a * 0.97) {
+      const best = pts.slice(0, -1).reduce((m, p) => p.a > m.a ? p : m);
+      return { ...info, status: 'dropping', best };
+    }
+    if (sameW && !gain && !L.t.reps.every(r => r >= REP_HI)) return { ...info, status: 'stalled', since: a[0].date };
+  }
+  return { ...info, status: pts.length < 3 ? 'early' : 'climbing' };
+}
+// One line per exercise for the coach, e.g. "Flat barbell bench press: stalled, 3 sessions at 80kg (strength score 106, 107, 106); Chest 9 working sets in the last 7 days"
+function exTrendText(exIds, excludeId) {
+  const say = { early: 'only a session or two logged, too early for a trend', climbing: 'climbing', overshoot: 'reps well past 12, ready for a big jump', newweight: 'weight just went up, settling in', toobig: 'last weight jump was too big (reps fell hard)', stalled: 'stalled', dropping: 'strength down two sessions running' };
+  const lines = exIds.map(id => {
+    const t = exTrendInfo(id, excludeId); if (!t) return null;
+    const run = t.pts.map(p => `${prettyDate(p.date)} ${setsText(id, p.sets)}`).join('; ');
+    return `- ${ex(id).name}: ${say[t.status]}${t.status === 'stalled' ? ` since ${prettyDate(t.since)}` : ''}. Strength score ${t.pts.map(p => Math.round(p.a)).join(' → ')}. ${t.muscle} ${t.weekSets} working sets in the last 7 days. Recent: ${run}`;
+  }).filter(Boolean);
+  return lines.length ? `How each exercise is going, worked out by the app (oldest first):\n${lines.join('\n')}` : '';
+}
 // Older reports (before 8 Dec) could aim for 15-20 reps or uneven sets like 18, 17, 18. Those are dropped in favour of the
 // app's own aim: a coach aim only shows if it keeps to 10-12 reps with the same number on every set.
 function coachAimOk(t) {
@@ -2053,6 +2118,37 @@ function autoAim(en, s) {
   const fmtW = w => (added ? '+' : '') + round(w) + u;
   const n = ws.length, same = (w, r) => `${fmtW(w)} × ${Array(n).fill(r).join(', ')}`;   // one rep number for every set, like a coach writes it
   const up = v => round(eq === 'other' ? v + step : stepW(v, 1, en.exId));
+  // Respond to how this exercise has actually been going (see exTrendInfo), before the usual double progression
+  let tr = exTrendInfo(en.exId, s.id); if (tr && tr.last.date !== last.date) tr = null;   // trend must describe the same 'last time' the aim starts from
+  const when = d => prettyDate(d);
+  const minR = Math.min(...reps), bestR = Math.max(...reps), atR = r => Math.min(hi, Math.max(lo, r));
+  if (tr && tr.status === 'toobig') {
+    const bw0 = tr.back.t.w;
+    return { text: same(bw0, hi), coach: false,
+      why: `${fmtW(topW)} was too big a jump (reps fell to ${minR}). Back to ${fmtW(bw0)}: get ${hi} on every set, then go up again.` };
+  }
+  if (tr && tr.status === 'newweight') { const r = Math.min(lo, bestR + 1); return { text: same(topW, r), coach: false,
+    why: `You just moved up to ${fmtW(topW)}. Settle in: ${r} on every set, then work up to ${hi}.` }; }
+  if (tr && tr.status === 'dropping') {
+    const b = tr.best, bt = b.t, br = atR(Math.min(...bt.reps));
+    return { text: same(bt.w, br), coach: false,
+      why: `Down two sessions running. Hold off adding weight: match your ${when(b.date)} session (${setsText(en.exId, b.sets)}) first.` };
+  }
+  let stallNote = '';
+  if (tr && tr.status === 'stalled') {
+    const since = `Stalled at ${fmtW(topW)} since ${when(tr.since)}.`;
+    if (tr.weekSets < 10 && ws.length < 4) {
+      const r = atR(bestR), m = ws.length + 1;
+      return { text: `${fmtW(topW)} × ${Array(m).fill(r).join(', ')}`, coach: false,
+        why: `${since} ${tr.muscle} only gets ${tr.weekSets} sets a week, and growth keeps rising with more sets (up to about 20). Add a set.` };
+    }
+    if (compound) {
+      let w = up(topW); while (repsAt(w) > 8 && load(up(w)) / load(topW) <= 1.1) w = up(w);
+      return { text: same(w, 8), coach: false,
+        why: `${since} Try a heavier block for a few weeks: ${fmtW(w)} for 8s, then build back to ${hi}. Muscle grows about the same across rep ranges when sets are hard, so this changes the challenge without losing out.` };
+    }
+    stallNote = `${since} If it doesn't move this time, try a swap (⇄). `;
+  }
   if (reps.every(r => r >= hi) && topW > 0) {
     // Add weight. How much depends on how far past 12 you went: the heaviest weight (up to +10%, the ACSM 2009
     // guide; more if you were way past the range) that still lands you at 10+ reps, with at least one step.
@@ -2063,13 +2159,13 @@ function autoAim(en, s) {
     const jump = load(w) / load(topW) - 1, est = repsAt(w);
     const target = Math.min(hi, Math.max(jump > 0.1 ? lo - 2 : lo, est));   // a normal step still aims for 10; only a big jump (light dumbbells) can dip below
     return { text: same(w, target), coach: false,
-      why: `Every set hit ${hi}${Math.max(...reps) >= hi + 2 ? ' and beyond' : ''}, so the weight goes up ${Math.round(jump * 100)}%. Reps estimated from last time${target < lo ? '; it is a big step, so build back up to 10-12' : ''}.` };
+      why: stallNote + `Every set hit ${hi}${Math.max(...reps) >= hi + 2 ? ' and beyond' : ''}, so the weight goes up ${Math.round(jump * 100)}%. Reps estimated from last time${target < lo ? '; it is a big step, so build back up to 10-12' : ''}.` };
   }
   // Still inside the range: same weight, one rep number for every set, sized by how much was left in the tank
   const best = Math.max(...reps), add = left == null ? 1 : left >= 2 ? 2 : left >= 1 ? 1 : 0;
   if (left === 0) { const t = Math.min(hi, Math.max(lo, best)); return { text: same(topW, t), coach: false, why: `You went to failure last time. Get ${t} on every set before the weight goes up.` }; }
   const t = Math.min(hi, Math.max(lo, best + add));
-  return { text: same(topW, t), coach: false, why: `Same weight, ${t} on every set. Once every set hits ${hi}, the weight goes up.` };
+  return { text: same(topW, t), coach: false, why: stallNote + `Same weight, ${t} on every set. Once every set hits ${hi}, the weight goes up.` };
 }
 function aiTargetFor(exId, excludeId) {
   const last = lastFor(exId, excludeId);
