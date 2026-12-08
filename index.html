@@ -1716,6 +1716,7 @@ Rules:
 - "Last time" means the last session of the same type. If you mention an older session of the same type, give its date rather than calling it last week.
 - Weights shown as "+30kg added" are added on top of body weight (for example weighted dips), not the total load. Don't compare them with other lifts or estimate a 1-rep max from them.
 ${weightRulesText()}
+- Rep range: ${who()} works in 10 to 12 reps on every lift. Once every set reaches 12, the advice is more weight, not more reps; never suggest targets above 12 reps. Give targets as the same weight and the same rep number on every set (for example "60kg x 10, 10, 10").
 - A different exercise or machine isn't a like-for-like comparison, even for the same muscle. Changes in exercise order or number of sets also limit what you can conclude.
 - Sets marked (warm-up) are warm-ups; all other sets are working sets.
 - Exercise names and muscle groups come from the app. Each exercise is counted towards one main muscle only.
@@ -1806,7 +1807,7 @@ Then one line starting "**Next time:**" that sums up the plan for the next ${s.d
 Under 120 words in total. No headings, no tables, no exercise-by-exercise breakdown.
 Finally, after everything else, add a block the app reads (it isn't shown to ${who()} and doesn't count towards the word limit). These are the only aims ${who()} sees in the gym next time, shown on each exercise, so they must carry all of your advice for the next ${s.dayName}:
 - a line "TARGETS"
-- then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is concrete weight and reps per set for next time, based on the trend across the recent ${s.dayName} sessions and any reps in reserve logged, for example "82.5kg x 8, 8, 7" or "80kg x 12, 11, 11" or "20 min at level 8". Progress by evidence, not by habit: use double progression, so once every set reaches the top of a sensible rep range (about 12 for big compound lifts, 15 to 20 for small isolation lifts) add load, roughly 2 to 10% as the ACSM position stand on progression suggests, and set reps that are realistic at the new load. Never just add one rep beyond that range. Use reps in reserve where logged: plenty left means a bigger step. If you want a change, put it in that exercise's target, for example "add a 4th set: 60kg x 12, 12, 10, 10" or "drop to 2 sets: 25kg x 15, 15". Keep each target under 12 words.
+- then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is concrete weight and reps per set for next time, based on the trend across the recent ${s.dayName} sessions and any reps in reserve logged, for example "82.5kg x 10, 10, 10" or "20 min at level 8". Progress by evidence, not by habit: ${who()} works in a rep range of 10 to 12 on every lift, compound or isolation. Use double progression: once every set reaches 12, add load, roughly 2 to 10% as the ACSM position stand on progression suggests (more when the reps went well past 12 or there were plenty of reps in reserve), choosing a weight that lands at 10 to 12 reps. Never set a target above 12 reps; past 12 the answer is more weight, not more reps. Write targets the way a coach prescribes them: the same weight and the same rep number on every set, for example "97.5kg x 10, 10, 10", never uneven numbers like "18, 17, 18". Don't creep up one rep on one set: if staying at the same weight, set one rep number for all sets, based on the best set. A set to failure means hold the weight. If you want a change, put it in that exercise's target, for example "add a 4th set: 60kg x 10, 10, 10, 10" or "drop to 2 sets: 25kg x 12, 12". Keep each target under 12 words.
 - to suggest a new exercise, add a line "- ADD Exercise name: target", using an exact name from this library: ${data.exercises.filter(x => x.type !== 'cardio').map(x => x.name).join(', ')}. At most one ADD line, and only if it really helps.`;
 }
 
@@ -1999,18 +2000,24 @@ function coachAdds(s) {
 }
 // One aim per exercise. 1) the coach's target from the last report on this session type;
 // 2) otherwise worked out from last time: hit the top of the rep range on every set -> add weight, else add a rep.
+// Older reports (before 8 Dec) could aim for 15-20 reps or uneven sets like 18, 17, 18. Those are dropped in favour of the
+// app's own aim: a coach aim only shows if it keeps to 10-12 reps with the same number on every set.
+function coachAimOk(t) {
+  const m = String(t).match(/[x×]\s*(\d+(?:\s*,\s*\d+)*)/i); if (!m) return true;   // not weight x reps (e.g. cardio): keep
+  const reps = m[1].split(/\s*,\s*/).map(Number);
+  return reps.every(r => r <= REP_HI && r === reps[0]);
+}
 function aimFor(en, s) {
   if (en.coachAim) return { text: en.coachAim, coach: true };
   const name = ex(en.exId).name.trim().toLowerCase(), r = lastTypeReport(s);
-  if (r && r.targets[name]) return { text: r.targets[name], coach: true };
+  if (r && r.targets[name] && coachAimOk(r.targets[name])) return { text: r.targets[name], coach: true };
   return autoAim(en, s);
 }
 // The app's own aim for an exercise, built on published guidance rather than "one more rep":
 // - Double progression: work up to the top of a rep range on every set, then add load (ACSM 2009 position stand
 //   on progression: add about 2-10% once you can beat the target reps).
 // - Rep ranges: most muscle growth research finds similar results across a wide range of reps when sets are taken
-//   close to failure (Schoenfeld et al. 2021), so big compound lifts top out around 12 and small isolation lifts around 15-20,
-//   where weight jumps are large compared with the load.
+//   close to failure (Schoenfeld et al. 2021), so there is little to gain from very long sets; Jonny works in 10-12 reps on every lift,
 // - Reps in reserve (logged per set) decide how big the step is: lots left in the tank means a bigger jump.
 // - Reps at the new weight are estimated from the last session's sets with the Epley formula (e1RM = w x (1 + reps/30)).
 const COMPOUND_RE = /press|bench|squat|deadlift|\brdl\b|romanian|row\b|rows\b|pulldown|pull-?up|chin-?up|\bdips?\b|lunge|hip thrust|split squat|good morning|clean|hack/i;
@@ -2019,6 +2026,7 @@ function liftKind(x) {
   const lower = /Legs|Glutes|Quads|Hamstrings|Calves/i.test(x.muscle || '') || /squat|deadlift|rdl|romanian|leg press|lunge|hip thrust|hack/i.test(x.name);
   return { compound, lower };
 }
+const REP_LO = 10, REP_HI = 12;   // Jonny's rep range for every lift
 const RIR_LEFT = { failed: 0, '0-1': 0.5, '1-2': 1.5, '2-3': 2.5 };
 function autoAim(en, s) {
   const x = ex(en.exId); if (x.type === 'cardio') return null;
@@ -2027,11 +2035,10 @@ function autoAim(en, s) {
   const added = isAdded(en.exId), u = data.unit, kg = u === 'kg';
   const topW = Math.max(...ws.map(st => +st.w)), top = ws.filter(st => +st.w === topW), reps = top.map(st => +st.r);
   const { compound, lower } = liftKind(x);
-  // Rep range: the plan's, kept within what the evidence supports for this kind of lift
-  const rr = String(en.target || '').match(/(\d+)\s*[-–]\s*(\d+)\s*$/);
-  const capHi = compound ? 12 : 20;
-  let lo = rr ? +rr[1] : compound ? 8 : 10, hi = rr ? +rr[2] : compound ? 12 : 15;
-  if (hi > capHi) hi = capHi; if (lo > hi - 2) lo = Math.max(compound ? 5 : 6, hi - 4);
+  // Rep range: Jonny's choice, 10-12 for every lift (8 Dec). Past 12 the answer is more weight, not more reps:
+  // reps-in-reserve guesses get less accurate on long sets (Halperin et al. 2022) and growth is similar across
+  // rep ranges when sets are hard (Schoenfeld et al. 2021), so there's nothing to gain from chasing 18s.
+  const lo = REP_LO, hi = REP_HI;
   // How much was left in the tank on the top sets (only if logged)
   const rirs = top.map(st => RIR_LEFT[st.rir]).filter(v => v != null), left = rirs.length ? Math.min(...rirs) : null;
   // Smallest sensible weight step for this kind of lift
@@ -2039,34 +2046,30 @@ function autoAim(en, s) {
   const step = kg ? (added ? 2.5 : lower && compound ? 5 : topW >= 20 ? 2.5 : topW >= 8 ? 2 : 1) : (lower && compound ? 10 : topW >= 40 ? 5 : 2.5);
   const bw = added ? (+(((data.weights || []).filter(w => w.kg).slice(-1)[0] || {}).kg) || (kg ? 80 : 175)) : 0;   // added-weight lifts count your body too
   const load = w => w + bw, round = w => Math.round(w * 100) / 100;
-  const e1 = Math.max(...top.map(st => load(+st.w) * (1 + +st.r / 30)));
-  const repsAt = w => Math.floor(30 * (e1 / load(w) - 1));
+  // Strength estimate counts the reps left in the tank too (reps + RIR), and aims then leave about one rep in reserve
+  const rirOf = st => RIR_LEFT[st.rir], hasRir = top.some(st => rirOf(st) != null);
+  const e1 = Math.max(...top.map(st => load(+st.w) * (1 + (+st.r + (rirOf(st) || 0)) / 30)));
+  const repsAt = w => Math.floor(30 * (e1 / load(w) - 1) - (hasRir ? 1 : 0));
   const fmtW = w => (added ? '+' : '') + round(w) + u;
-  const hitTop = reps.every(r => r >= hi);
-  if (hitTop && topW > 0) {
-    // Lots in reserve: two steps, if that's still within about 10%
-    // Dumbbells and barbells move to the next weight that exists (2kg / 2.5kg steps)
-    const up = n => { let v = topW; for (let i = 0; i < n; i++) v = eq === 'other' ? v + step : stepW(v, 1, en.exId); return v; };
-    let w = up(1);
-    if (left != null && left >= 2 && (load(up(2)) / load(topW)) <= 1.1) w = up(2);
-    const jump = load(w) / load(topW) - 1, est = Math.min(hi - 1, Math.max(lo - 2, repsAt(w)));
-    if (!compound && jump > 0.12 && hi < capHi) {
-      // The next weight is a big jump for a small lift: build reps further first
-      const t = Math.min(capHi, hi + 3);
-      return { text: `${fmtW(topW)} × ${reps.map(r => Math.min(t, r + 1)).join(', ')}`, coach: false,
-        why: `Next weight is a ${Math.round(jump * 100)}% jump, too big for a small lift. Build to ${t} reps first.` };
-    }
-    const target = est;
-    const plan = top.map((_, i) => i >= 2 && i === top.length - 1 ? Math.max(lo - 2, target - 1) : target);
-    return { text: `${fmtW(w)} × ${plan.join(', ')}`, coach: false,
-      why: `All sets hit ${hi}${compound ? ', the top of the range for a big lift' : ''}. Add weight (+${Math.round(jump * 100)}%), reps estimated from today's sets.` };
+  const n = ws.length, same = (w, r) => `${fmtW(w)} × ${Array(n).fill(r).join(', ')}`;   // one rep number for every set, like a coach writes it
+  const up = v => round(eq === 'other' ? v + step : stepW(v, 1, en.exId));
+  if (reps.every(r => r >= hi) && topW > 0) {
+    // Add weight. How much depends on how far past 12 you went: the heaviest weight (up to +10%, the ACSM 2009
+    // guide; more if you were way past the range) that still lands you at 10+ reps, with at least one step.
+    // A set taken to failure last time means just one step.
+    let w = up(topW);
+    const cap = Math.max(...reps) >= hi + 4 ? 1.2 : 1.1;
+    if (left !== 0) { let c = up(w); while (load(c) / load(topW) <= cap + 1e-9 && repsAt(c) >= lo) { w = c; c = up(c); } }
+    const jump = load(w) / load(topW) - 1, est = repsAt(w);
+    const target = Math.min(hi, Math.max(jump > 0.1 ? lo - 2 : lo, est));   // a normal step still aims for 10; only a big jump (light dumbbells) can dip below
+    return { text: same(w, target), coach: false,
+      why: `Every set hit ${hi}${Math.max(...reps) >= hi + 2 ? ' and beyond' : ''}, so the weight goes up ${Math.round(jump * 100)}%. Reps estimated from last time${target < lo ? '; it is a big step, so build back up to 10-12' : ''}.` };
   }
-  // Still inside the range: add reps, more when there was plenty left in the tank
-  const add = left == null ? 1 : left >= 2 ? 2 : left >= 1 ? 1 : 0;
-  const next = reps.map(r => Math.min(hi, r < lo ? r + Math.max(1, add) : r + add));
-  if (left === 0 && !next.some((r, i) => r > reps[i])) return { text: `${fmtW(topW)} × ${reps.join(', ')} (match it)`, coach: false, why: 'You went to failure last time. Match it before pushing on.' };
-  return { text: `${setsText(en.exId, next.map(r => ({ w: topW, r })))}`, coach: false,
-    why: `Working up to ${hi} on every set${left != null && left >= 2 ? ' (you had reps to spare, so +2)' : ''}, then the weight goes up.` };
+  // Still inside the range: same weight, one rep number for every set, sized by how much was left in the tank
+  const best = Math.max(...reps), add = left == null ? 1 : left >= 2 ? 2 : left >= 1 ? 1 : 0;
+  if (left === 0) { const t = Math.min(hi, Math.max(lo, best)); return { text: same(topW, t), coach: false, why: `You went to failure last time. Get ${t} on every set before the weight goes up.` }; }
+  const t = Math.min(hi, Math.max(lo, best + add));
+  return { text: same(topW, t), coach: false, why: `Same weight, ${t} on every set. Once every set hits ${hi}, the weight goes up.` };
 }
 function aiTargetFor(exId, excludeId) {
   const last = lastFor(exId, excludeId);
