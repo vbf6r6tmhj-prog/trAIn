@@ -2574,9 +2574,12 @@ function askCycle() {
 function areaStats(area, sessions, weeks) {
   const exIds = data.exercises.filter(x => area.muscles.includes(x.muscle) && x.type !== 'cardio').map(x => x.id);
   const hist = exIds.map(id => ({ id, h: exHistory(id, sessions) })).filter(x => x.h.length);
-  // Strength index: each exercise's best est. 1RM vs its own first session (=100), averaged across exercises done that week
+  // Strength index: each exercise's latest level (best est. 1RM in the last week it was done, up to this week) vs its own
+  // first session (=100), averaged across every exercise started so far. Exercises not done yet this week keep their
+  // last level, so a part-done week isn't dragged down by which exercises happen to be done first.
   const index = weeks.map(w => {
-    const r = hist.filter(x => x.h.length > 1).map(x => { const inWk = x.h.filter(p => p.week === w); return inWk.length ? Math.max(...inWk.map(p => p.a)) / x.h[0].a : null; }).filter(v => v !== null);
+    const r = hist.filter(x => x.h.length > 1).map(x => { const upTo = x.h.filter(p => p.week <= w); if (!upTo.length) return null;
+      const lw = upTo[upTo.length - 1].week; return Math.max(...upTo.filter(p => p.week === lw).map(p => p.a)) / x.h[0].a; }).filter(v => v !== null);
     return { w, v: r.length ? 100 * r.reduce((a, b) => a + b, 0) / r.length : null };
   });
   const sets = weeks.map(w => sessions.filter(s => weekOf(s.date) === w).reduce((n, s) => n + s.entries.filter(e => exIds.includes(e.exId)).reduce((m, e) => m + working(e.sets).length, 0), 0));
@@ -2647,7 +2650,7 @@ function renderProgress() {
     ${progTabSel === 'body' ? bodyPageHtml() : ''}
     ${shown.length || !['parts', 'summary'].includes(progTabSel) ? '' : `<div class="empty">No cards on this tab yet. Swipe a card left on another tab and tap Move, or use the button below.</div>`}
     ${!['parts', 'summary'].includes(progTabSel) ? '' : `<button class="outline big" id="manageCards" style="margin:6px 0 14px">+ Add or restore cards</button>`}
-    <p class="muted tiny" ${progTabSel === "parts" ? "" : "hidden"}>Strength % uses an estimated 1-rep max from your 3 best sets (weight and reps combined, so extra reps on any of them count), compared with the first time you logged each exercise in this cycle, averaged across the exercises you did that week. Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
+    <p class="muted tiny" ${progTabSel === "parts" ? "" : "hidden"}>Strength % uses an estimated 1-rep max from your 3 best sets (weight and reps combined, so extra reps on any of them count), compared with the first time you logged each exercise in this cycle, averaged across your exercises (ones not done yet this week count at their last level). Sets exclude warm-ups. It's a guide: a machine or technique change will move it too.</p>`;
 
   wireBodyPage(); wireSessPage();
   if (reviewWk && $('[data-pk="weekreview"]')) wireAiCard('week-' + reviewWk, () => weekPrompt(reviewWk), r => { data.reviews = data.reviews || {}; data.reviews[reviewWk] = r; }, REPORT_OPTS);
