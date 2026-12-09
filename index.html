@@ -1817,7 +1817,7 @@ Finally, after everything else, add a block the app reads (it isn't shown to ${w
   stalled: change one thing, and say why in the target. If the muscle gets fewer than about 10 working sets a week, add a set (more weekly sets means more growth, up to about 20). Otherwise, for a compound lift, a heavier block of about 8 reps for a few weeks (growth is similar across rep ranges when sets are hard); for an isolation lift, suggest a swap to a similar exercise;
   strength down two sessions running: hold, and match the recent best session before adding weight. Don't guess why (sleep, stress, effort) unless the notes say so.
 Never set a target above 12 reps; past 12 the answer is more weight, not more reps. Write targets the way a coach prescribes them: the same weight and the same rep number on every set, for example "97.5kg x 10, 10, 10", never uneven numbers like "18, 17, 18". A set to failure means hold the weight. If you want a change, put it in that exercise's target, for example "add a 4th set: 60kg x 10, 10, 10, 10" or "drop to 2 sets: 25kg x 12, 12". Keep each target under 12 words.
-- to suggest a new exercise, add a line "- ADD Exercise name: target", using an exact name from this library: ${data.exercises.filter(x => x.type !== 'cardio').map(x => x.name).join(', ')}. At most one ADD line, and only if it really helps.`;
+- to suggest a new exercise, add a line "- ADD Exercise name: target", using an exact name from this library: ${data.exercises.filter(x => x.type !== 'cardio').map(x => x.name).join(', ')}. At most one ADD line, and only if it really helps. Never ADD an exercise that is already in another session this week or in the plan.`;
 }
 
 function weekPrompt(wk) {
@@ -1996,10 +1996,12 @@ function lastTypeReport(s) {
   const x = finishedSessions().find(x => x.id !== s.id && (rel ? rel.has(x.dayId) : x.dayName === s.dayName));
   return x && x.ai ? { date: x.date, targets: reportTargets(x.ai.text) } : null;
 }
-// Exercises the last report says to add next time ("- ADD Reverse fly: 3 x 15 at 10kg"), not already in this session
+// Exercises the last report says to add next time ("- ADD Reverse fly: 3 x 15 at 10kg"), not already in this session,
+// and not done in any session since that report's session (the report was written before those, so the advice is out of date)
 function coachAdds(s) {
   const r = lastTypeReport(s); if (!r) return [];
   const have = new Set(s.entries.map(e => e.exId)), out = [];
+  finishedSessions().filter(x => x.id !== s.id && x.date > r.date).forEach(x => x.entries.forEach(e => { if (e.sets.length) have.add(e.exId); }));
   Object.entries(r.targets).forEach(([k, v]) => {
     const m = k.match(/^add\s+(.+)$/); if (!m) return;
     const x = data.exercises.find(e => e.name.toLowerCase() === m[1].trim());
