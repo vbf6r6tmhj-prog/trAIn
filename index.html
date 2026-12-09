@@ -202,6 +202,10 @@
   .cardtick select { width: auto; padding: 6px 28px 6px 10px; font-size: 14px; flex: none; }
   .cardtick { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 16px; cursor: pointer; }
   .cardtick input { width: 22px; height: 22px; accent-color: var(--lime); flex: none; margin: 0; }
+  .aswipe { position: relative; overflow: hidden; margin-top: 8px; border-radius: 12px; }
+  .aswipe > .pinner { position: relative; z-index: 1; transition: transform .2s; touch-action: pan-y; }
+  .aswipe > .pinner.dragging { transition: none; }
+  .aswipe > .swipe-x { width: 96px; font-size: 16px; border-radius: 0 12px 12px 0; }
   .hswipe { position: relative; overflow: hidden; }
   .hswipe > .pinner { position: relative; z-index: 1; transition: transform .2s; touch-action: pan-y; }
   .hswipe > .pinner.dragging { transition: none; }
@@ -1455,7 +1459,7 @@ function renderLogging(s) {
     <div class="row" style="margin-top:12px"><button class="icon" id="back" aria-label="Back">‹</button>
       <div class="grow"><div class="eyebrow">${prettyDay(s.date)} · ${done} of ${s.entries.length} done</div><h2>${esc(s.dayName)}</h2></div></div>
     ${s.startedAt ? '' : `<button class="primary big" id="startWk" style="margin-top:12px">Start workout</button>`}
-    ${adds.map(a => `<div class="lasttime aim row" style="align-items:center"><div class="grow"><span class="lime">Coach suggests adding</span> <b>${esc(ex(a.exId).name)}</b>${a.text ? ` · ${esc(a.text)}` : ''}</div><button class="link" data-addsug="${a.exId}">+ Add</button></div>`).join('')}
+    ${adds.map(a => `<div class="aswipe"><button class="swipe-x" data-hidesug="${a.exId}" aria-label="Dismiss suggestion">Dismiss</button><div class="pinner"><div class="lasttime aim row" style="align-items:center;margin-top:0"><div class="grow"><span class="lime">Coach suggests adding</span> <b>${esc(ex(a.exId).name)}</b>${a.text ? ` · ${esc(a.text)}` : ''}</div><button class="link" data-addsug="${a.exId}">+ Add</button></div></div></div>`).join('')}
     ${s.entries.length ? '' : `<div class="empty">No exercises yet.</div>`}
     <div id="exlist">${s.entries.map(row).join('')}</div>
     <button class="outline big" id="addEx" style="margin-top:4px">+ Add an exercise</button>
@@ -1484,6 +1488,8 @@ function renderLogging(s) {
     s.focus = cur ? s.entries.indexOf(cur) : -1; if (draft) draft.fi = s.focus;
     rerender();
   }, '.exhead');
+  $$('.aswipe > .pinner').forEach(el => swipeReveal(el, 96));
+  $$('[data-hidesug]').forEach(b => b.onclick = () => { (s.hideAdds = s.hideAdds || []).push(b.dataset.hidesug); save(); render(); });
   $$('[data-addsug]').forEach(b => b.onclick = () => { const a = adds.find(x => x.exId === b.dataset.addsug); s.entries.push({ exId: a.exId, sets: [], coachAim: a.text }); openAt(s.entries.length - 1); });
   $('#addEx').onclick = () => openPicker('Add an exercise', id => { s.entries.push({ exId: id, sets: [] }); openAt(s.entries.length - 1); });
   slideToFinish($('#finish'), async () => {
@@ -2000,7 +2006,7 @@ function lastTypeReport(s) {
 // and not done in any session since that report's session (the report was written before those, so the advice is out of date)
 function coachAdds(s) {
   const r = lastTypeReport(s); if (!r) return [];
-  const have = new Set(s.entries.map(e => e.exId)), out = [];
+  const have = new Set([...s.entries.map(e => e.exId), ...(s.hideAdds || [])]), out = [];   // hideAdds: swiped away in this session
   finishedSessions().filter(x => x.id !== s.id && x.date > r.date).forEach(x => x.entries.forEach(e => { if (e.sets.length) have.add(e.exId); }));
   Object.entries(r.targets).forEach(([k, v]) => {
     const m = k.match(/^add\s+(.+)$/); if (!m) return;
