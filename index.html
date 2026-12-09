@@ -668,7 +668,7 @@ function equipOf(x) {
   const n = (x && x.name) || '';
   if (!x || x.type === 'cardio' || /^weighted\b/i.test(n)) return 'other';
   if (/machine|cable|smith|pec deck|pulldown|pushdown|leg press|leg extension|leg curl|abductor|adductor|assisted|hack|split squat|lunge/i.test(n)) return 'other';
-  if (/dumbbell|\bdb\b|hammer curl|concentration curl|kickback|goblet|arnold/i.test(n)) return 'db';
+  if (/dumbbell|\bdb\b|hammer curl|concentration curl|kickback|goblet|arnold|\bfl(y|ye|ies)\b|front raise|lateral raise|pullover/i.test(n)) return 'db';
   if (/barbell|\bbb\b|ez-?bar|bench press|\bsquat\b|deadlift|\brdl\b|skull ?crusher|overhead press|hip thrust|good morning|t-bar/i.test(n)) return 'bb';
   return 'other';
 }
