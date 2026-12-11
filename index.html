@@ -588,16 +588,37 @@ function swapPairs(now, was) {
   });
   return out;
 }
-// Best top set (heaviest, then most reps) for an exercise, from finished sessions other than skipId
-function bestSetFor(exId, skipId) {
-  let b = null;
+// Every past working set of an exercise, from finished sessions other than skipId
+function pastSetsFor(exId, skipId) {
+  const out = [];
   finishedSessions().forEach(x => { if (x.id === skipId) return; x.entries.forEach(e => { if (e.exId === exId) working(e.sets).forEach(st => {
-    if (st.w === '' || st.r === '' || !(+st.r > 0)) return;
-    if (!b || +st.w > b.w || (+st.w === b.w && +st.r > b.r)) b = { w: +st.w, r: +st.r };
+    if (st.r === '' || !(+st.r > 0)) return; out.push({ w: +st.w || 0, r: +st.r });
   }); }); });
-  return b;
+  return out;
 }
-const beats = (st, b) => !!b && (+st.w > b.w || (+st.w === b.w && +st.r > b.r));
+// A new best: no earlier set had as much weight AND as many reps.
+// So heavier than ever, or more reps than ever at this weight (or any heavier weight).
+const outdoes = (st, prior) => +st.r > 0 && prior.length > 0 && !prior.some(o => o.w >= (+st.w || 0) && o.r >= +st.r);
+// Indexes of the sets in this entry that were new bests (checked in order, so a repeat later in the session doesn't count twice)
+function bestIdx(s, e, prior) {
+  const out = new Set(); if (ex(e.exId).type === 'cardio') return out;
+  prior = prior ? prior.slice() : pastSetsFor(e.exId, s.id);
+  if (!prior.length) return out;   // first time doing it: nothing to beat yet
+  e.sets.forEach((st, i) => { if (st.warm || st.r === '' || !(+st.r > 0)) return; if (outdoes(st, prior)) out.add(i); prior.push({ w: +st.w || 0, r: +st.r }); });
+  return out;
+}
+// Re-mark the stars on today's sets (after logging, changing or deleting a set)
+function markBests(s, e) { const b = bestIdx(s, e); e.sets.forEach((st, i) => { if (b.has(i)) st.pb = true; else delete st.pb; }); }
+// Best session for this exercise: more total weight x reps than any earlier session (total reps when there's no weight)
+function bestSession(s, e) {
+  if (ex(e.exId).type === 'cardio') return false;
+  const tot = sets => working(sets).reduce((a, st) => { a.v += (+st.w || 0) * (+st.r || 0); a.r += +st.r || 0; return a; }, { v: 0, r: 0 });
+  const now = tot(e.sets); if (!now.r) return false;
+  let mv = -1, mr = -1;
+  finishedSessions().forEach(x => { if (x.id === s.id) return; x.entries.forEach(q => { if (q.exId !== e.exId) return; const t = tot(q.sets); if (!t.r) return; mv = Math.max(mv, t.v); mr = Math.max(mr, t.r); }); });
+  if (mv < 0) return false;
+  return now.v > mv || (mv === 0 && now.r > mr);
+}
 // Keep the screen on while a session is open (where the phone allows it)
 let wakeLock = null, wantAwake = false;
 async function keepAwake(on) {
@@ -785,11 +806,10 @@ function recentBests(days = 28, max = 3) {
   const sessions = finishedSessions(), out = [];
   data.exercises.filter(x => x.type !== 'cardio').forEach(x => {
     const h = exHistory(x.id, sessions);
-    let bw = -1, br = -1;
+    const prior = [];
     h.forEach((pt, i) => {
-      const w = +pt.top.w, r = +pt.top.r;
-      if (i > 0 && (w > bw || (w === bw && r > br)) && pt.date >= cut) out.push({ exId: x.id, date: pt.date, top: pt.top });
-      if (w > bw || (w === bw && r > br)) { bw = w; br = r; }
+      const ws = working(pt.sets).filter(st => +st.r > 0), won = ws.filter(st => { const b = outdoes(st, prior); prior.push({ w: +st.w || 0, r: +st.r }); return b; });
+      if (i > 0 && won.length && pt.date >= cut) out.push({ exId: x.id, date: pt.date, top: won.reduce((a, st) => (+st.w > +a.w || (+st.w === +a.w && +st.r > +a.r)) ? st : a) });
     });
   });
   // keep only each exercise's latest best, newest first
@@ -1328,12 +1348,12 @@ function openSetEdit(s, e, si) {
       hb.onclick = () => { const i = $('#ew', el), w = parseFloat(i.value) || 0; i.value = hasHalf(w) ? w - 0.5 : w + 0.5; hb.classList.toggle('on', hasHalf(i.value)); };
     }
     $('[data-x]', el).onclick = closeSheet;
-    $('[data-del]', el).onclick = () => { e.sets.splice(si, 1); save(); closeSheet(); render(); toast('Set deleted'); };
+    $('[data-del]', el).onclick = () => { e.sets.splice(si, 1); markBests(s, e); save(); closeSheet(); render(); toast('Set deleted'); };
     $('[data-save]', el).onclick = () => {
       const w = num($('#ew', el).value), r = num($('#er', el).value);
       if (r === '') return toast(cardio ? 'Enter the minutes' : 'Enter the reps');
       st.w = w === '' ? 0 : w; st.r = r; if (!cardio) st.rir = $('#erir', el).value;
-      save(); closeSheet(); render(); toast('Set updated');
+      markBests(s, e); save(); closeSheet(); render(); toast('Set updated');
     };
   });
 }
@@ -1391,6 +1411,7 @@ function slideToFinish(bar, onDone) {
   bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
 }
 function renderLogging(s) {
+  s.entries.forEach(e => markBests(s, e));   // stars always follow the current best rules
   if (s.focus == null || s.focus >= s.entries.length) s.focus = -1;
   const fi = s.focus;
   const e = fi >= 0 ? s.entries[fi] : null, x = e && ex(e.exId), cardio = !!(x && x.type === 'cardio');
@@ -1411,7 +1432,7 @@ function renderLogging(s) {
     if (en.done && !open) return `<div class="excard fin" data-pk="${i}"><div class="exhead" data-fin="${i}">
         <span class="exnum done">✓</span>
         <div class="grow"><div class="exname">${esc(xx.name)}</div>
-          <div class="finrec">${en.sets.length ? esc(setsText(en.exId, en.sets)) : 'No sets'}${en.sets.some(st => st.pb) ? ' <span class="tag pb">★ new best</span>' : ''}</div>
+          <div class="finrec">${en.sets.length ? esc(setsText(en.exId, en.sets)) : 'No sets'}${en.sets.some(st => st.pb) ? ' <span class="tag pb">★ new best</span>' : bestSession(s, en) ? ' <span class="tag pb">★ best session</span>' : ''}</div>
 </div>
         <span class="muted small">Edit</span></div></div>`;
     if (!open) return `<div class="excard" data-pk="${i}">${head}${peek}</div>`;
@@ -1536,21 +1557,15 @@ function renderLogging(s) {
     if (draft.r === '' || (!cardio && draft.w === '' && !(await ask('No weight entered. Log it as bodyweight (0)?', 'Log it', false)))) { if (draft.r === '') toast(cardio ? 'Enter the minutes first' : 'Enter the reps first'); return; }
     const st = { w: num(draft.w) === '' ? 0 : num(draft.w), r: num(draft.r), warm: !!draft.warm, rir: draft.rir ?? '' };
     if (draft.editIndex === null && !cardio && st.w !== suggestion(s, e).w) e.keepW = st.w;   // changed the weight: keep it for the next sets
-    if (draft.editIndex !== null) { e.sets[draft.editIndex] = st; draft = null; toast('Set updated'); }
+    if (draft.editIndex !== null) { e.sets[draft.editIndex] = st; markBests(s, e); draft = null; toast('Set updated'); }
     else {
-      if (!cardio && !st.warm && st.r > 0) {
-        // beat the best from past sessions and from earlier sets today
-        let b = bestSetFor(e.exId, s.id);
-        if (b) working(e.sets).forEach(o => { if (+o.w > b.w || (+o.w === b.w && +o.r > b.r)) b = { w: +o.w, r: +o.r }; });
-        if (beats(st, b)) st.pb = true;
-      }
       if (!s.startedAt) s.startedAt = Date.now();   // logged without tapping Start: start the clock now
-      e.sets.push(st); s.restFrom = Date.now(); s.restEx = fi; const sg = suggestion(s, e); draft = { fi, en: e, w: draft.warm ? draft.w : sg.w, r: draft.warm ? draft.r : sg.r, warm: false, rir: '', editIndex: null }; if (st.pb) { toast(`New best! ${setText(e.exId, st)}`, 3000); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (er) {} } else toast(st.warm ? 'Warm-up logged' : 'Set logged'); }
+      e.sets.push(st); markBests(s, e); s.restFrom = Date.now(); s.restEx = fi; const sg = suggestion(s, e); draft = { fi, en: e, w: draft.warm ? draft.w : sg.w, r: draft.warm ? draft.r : sg.r, warm: false, rir: '', editIndex: null }; if (st.pb) { toast(`New best! ${setText(e.exId, st)}`, 3000); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (er) {} } else toast(st.warm ? 'Warm-up logged' : 'Set logged'); }
     rerender();
   };
   $$('[data-edit]').forEach(b => b.onclick = () => openSetEdit(s, e, +b.dataset.edit));
   $$('.sswipe > .pinner').forEach(el => swipeReveal(el, 88));
-  $$('[data-sdel]').forEach(b => b.onclick = () => { e.sets.splice(+b.dataset.sdel, 1); rerender(); toast('Set deleted'); });
+  $$('[data-sdel]').forEach(b => b.onclick = () => { e.sets.splice(+b.dataset.sdel, 1); markBests(s, e); rerender(); toast('Set deleted'); });
   if ($('#cancelEdit')) $('#cancelEdit').onclick = () => { draft = null; render(); };
   if ($('#delSet')) $('#delSet').onclick = () => { e.sets.splice(draft.editIndex, 1); draft = null; rerender(); };
 }
@@ -2576,8 +2591,8 @@ function openSummary(s) {
   const bests = [], ups = [];
   lifts(s).forEach(e => {
     const top = topOf(e); if (!top) return;
-    const b = bestSetFor(e.exId, s.id);
-    if (b && beats(top, b)) return bests.push({ id: e.exId, st: top });
+    const bi = [...bestIdx(s, e)];
+    if (bi.length) return bests.push({ id: e.exId, st: bi.map(i => e.sets[i]).reduce((a, st) => (+st.w > +a.w || (+st.w === +a.w && +st.r > +a.r)) ? st : a) });
     const last = lastFor(e.exId, s.id), lt = last && working(last.sets).reduce((a, st) => (!a || +st.w > +a.w || (+st.w === +a.w && +st.r > +a.r)) ? st : a, null);
     if (lt && (+top.w > +lt.w || (+top.w === +lt.w && +top.r > +lt.r))) ups.push({ id: e.exId, st: top, was: lt });
   });
@@ -3143,7 +3158,7 @@ function openExerciseChart(host) {
       ${strengthChart(pts)}
       <div id="ptip" class="muted small" style="min-height:22px;margin-top:6px">Tap a dot for that session.</div>
       <div class="more" id="exLog" style="margin-top:8px">${exLogOpen ? 'Hide' : 'Every'} session <span class="chev ${exLogOpen ? 'dn' : ''}">›</span></div>
-      ${exLogOpen ? `<div class="indent">${(() => { let bw = -1, br = -1; const rows = pts.map((p, i) => { const pb = i > 0 && (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)); if (+p.top.w > bw || (+p.top.w === bw && +p.top.r > br)) { bw = +p.top.w; br = +p.top.r; }
+      ${exLogOpen ? `<div class="indent">${(() => { const prior = []; const rows = pts.map((p, i) => { let pb = false; working(p.sets).filter(st => +st.r > 0).forEach(st => { if (outdoes(st, prior)) pb = true; prior.push({ w: +st.w || 0, r: +st.r }); }); pb = pb && i > 0;
           const c = changeSets(p.sets, i ? pts[i - 1].sets : null);
           return `<div class="cmprow"><span class="grow">${prettyDate(p.date)}${pb ? ' <span class="lime">★</span>' : ''}<div class="muted tiny">${esc(setsText(progEx, p.sets))}</div></span><span class="chg ${c.c}">${i ? c.t : 'first'}</span></div>`; });
         return rows.reverse().join(''); })()}</div>` : ''}`;
