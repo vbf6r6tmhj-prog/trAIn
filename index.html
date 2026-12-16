@@ -1737,7 +1737,7 @@ Rules:
 - "Last time" means the last session of the same type. If you mention an older session of the same type, give its date rather than calling it last week.
 - Weights shown as "+30kg added" are added on top of body weight (for example weighted dips), not the total load. Don't compare them with other lifts or estimate a 1-rep max from them.
 ${weightRulesText()}
-- Rep range: ${who()} works in 10 to 12 reps on every lift. Once every set reaches 12, the advice is more weight, not more reps; never suggest targets above 12 reps. Give targets as the same weight and the same rep number on every set (for example "60kg x 10, 10, 10").
+- Rep range: ${who()} works in 10 to 12 reps on every lift. Once every set reaches 12, the advice is more weight, not more reps; never suggest targets above 12 reps. Every target beats last time by at least 1 to 2 reps a set or a little more weight, never a straight repeat. Give targets as the same weight and the same rep number on every set (for example "60kg x 10, 10, 10").
 - A different exercise or machine isn't a like-for-like comparison, even for the same muscle. Changes in exercise order or number of sets also limit what you can conclude.
 - Sets marked (warm-up) are warm-ups; all other sets are working sets.
 - Exercise names and muscle groups come from the app. Each exercise is counted towards one main muscle only.
@@ -1831,13 +1831,13 @@ Under 120 words in total. No headings, no tables, no exercise-by-exercise breakd
 Finally, after everything else, add a block the app reads (it isn't shown to ${who()} and doesn't count towards the word limit). These are the only aims ${who()} sees in the gym next time, shown on each exercise, so they must carry all of your advice for the next ${s.dayName}:
 - a line "TARGETS"
 - then one line per exercise in this session, written exactly as "- Exercise name: target", using the exercise name exactly as written above. The target is concrete weight and reps per set for next time, based on the trend across the recent ${s.dayName} sessions and any reps in reserve logged, for example "82.5kg x 10, 10, 10" or "20 min at level 8". Progress by evidence and by how each exercise is actually going, not by one formula. ${who()} works in 10 to 12 reps on every lift. Read "How each exercise is going" above and set each target to fit its trend:
-  climbing: double progression. Once every set reaches 12, add load, roughly 2 to 10% as the ACSM position stand on progression suggests, more when reps went well past 12 or there were plenty of reps in reserve, choosing a weight that lands at 10 to 12 reps. Below 12, keep the weight and set one rep number for all sets based on the best set;
+  climbing: double progression. Once every set reaches 12, add load, roughly 2 to 10% as the ACSM position stand on progression suggests, more when reps went well past 12 or there were plenty of reps in reserve, choosing a weight that lands at 10 to 12 reps. Below 12, keep the weight and add reps: one rep number for every set, at least 1 more than last time (2 more if there were 2 or more reps in reserve);
   reps well past 12: a big jump now, to a weight that lands at 10 to 12;
   weight just went up, settling in: same weight, 10 on every set;
   last jump too big: back to the previous weight for 12s, then a smaller step;
   stalled: change one thing, and say why in the target. If the muscle gets fewer than about 10 working sets a week, add a set (more weekly sets means more growth, up to about 20). Otherwise, for a compound lift, a heavier block of about 8 reps for a few weeks (growth is similar across rep ranges when sets are hard); for an isolation lift, suggest a swap to a similar exercise;
   strength down two sessions running: hold, and match the recent best session before adding weight. Don't guess why (sleep, stress, effort) unless the notes say so.
-Never set a target above 12 reps; past 12 the answer is more weight, not more reps. Write targets the way a coach prescribes them: the same weight and the same rep number on every set, for example "97.5kg x 10, 10, 10", never uneven numbers like "18, 17, 18". A set to failure means hold the weight. If you want a change, put it in that exercise's target, for example "add a 4th set: 60kg x 10, 10, 10, 10" or "drop to 2 sets: 25kg x 12, 12". Keep each target under 12 words.
+Every target must beat last time: at least 1 to 2 more reps a set, or a little more weight. Never just repeat last time's weight and reps. The only exception is a deliberate step back to a lighter weight (last jump too big); then say why in the target. Never set a target above 12 reps; past 12 the answer is more weight, not more reps. Write targets the way a coach prescribes them: the same weight and the same rep number on every set, for example "97.5kg x 10, 10, 10", never uneven numbers like "18, 17, 18". A set to failure means hold the weight. If you want a change, put it in that exercise's target, for example "add a 4th set: 60kg x 10, 10, 10, 10" or "drop to 2 sets: 25kg x 12, 12". Keep each target under 12 words.
 - to suggest a new exercise, add a line "- ADD Exercise name: target", using an exact name from this library: ${data.exercises.filter(x => x.type !== 'cardio').map(x => x.name).join(', ')}. At most one ADD line, and only if it really helps. Never ADD an exercise that is already in another session this week or in the plan.`;
 }
 
@@ -2095,11 +2095,76 @@ function coachAimOk(t) {
   const reps = m[1].split(/\s*,\s*/).map(Number);
   return reps.every(r => r <= REP_HI && r === reps[0]);
 }
+// One aim per exercise: a blend of the coach's target and the app's own maths (16 Dec, Jonny: "a bit clever").
+// 1) The coach's target is used when it is still current, realistic and moves you on from last time.
+// 2) It is set aside (for the app's own aim, with a short why) when it was written before you last did the exercise,
+//    when it jumps so far that last time's sets say you'd fall well short of 10 reps, or when it just repeats last time.
+// 3) Jonny's rule for every aim: at least 1-2 more reps or a little more weight than last time (ensureProgress).
+//    The only aims allowed below last time are deliberate step backs to a lighter weight (too-big jump, rebuild).
 function aimFor(en, s) {
   if (en.coachAim) return { text: en.coachAim, coach: true };
-  const name = ex(en.exId).name.trim().toLowerCase(), r = lastTypeReport(s);
-  if (r && r.targets[name] && coachAimOk(r.targets[name])) return { text: r.targets[name], coach: true };
-  return autoAim(en, s);
+  const name = ex(en.exId).name.trim().toLowerCase(), r = lastTypeReport(s), t = r && r.targets[name];
+  const own = () => ensureProgress(autoAim(en, s), en, s);
+  if (!t || !coachAimOk(t)) return own();
+  const last = lastFor(en.exId, s.id), c = aimParts(t), L = lastTop(last);
+  if (!last || !c || c.w == null || !L) return { text: t, coach: true };   // cardio, a new exercise, or a target the app can't read
+  const lastTxt = setsText(en.exId, last.sets);
+  if (last.date > r.date) {
+    const a = own();
+    return a ? { ...a, why: `The coach's aim was written before your ${prettyDate(last.date)} session, so this is worked out from that. ${a.why || ''}`.trim() } : null;
+  }
+  if (c.w > L.w && !isAdded(en.exId)) {
+    const est = Math.floor(30 * (L.e1 / c.w - 1));
+    if (est < REP_LO - 2) {
+      const a = own();
+      if (a) return { ...a, why: `The coach said ${t}, but last time (${lastTxt}) says you'd likely get fewer than ${REP_LO - 2} reps at ${c.w}${data.unit}, so this is a smaller step. ${a.why || ''}`.trim() };
+    }
+  }
+  const coach = { text: t, coach: true, why: progressWhy(c, L) };
+  const fixed = ensureProgress(coach, en, s);
+  if (fixed === coach) return coach;
+  const a = own();   // the app's own aim already follows the trend and Jonny's rule
+  return a ? { ...a, why: `The coach's aim (${t}) only repeated last time. ${a.why || ''}`.trim() } : fixed;
+}
+// "26kg × 10, 10, 10" -> { w: 26, reps: [10, 10, 10] }
+function aimParts(text) {
+  const m = String(text || '').match(/\+?(\d+(?:\.\d+)?)\s*(?:kg|lbs?)?\s*[×x]\s*(\d+(?:\s*,\s*\d+)*)/i);
+  return m ? { w: +m[1], reps: m[2].split(/\s*,\s*/).map(Number) } : null;
+}
+// Last time's heaviest weight, the reps at it, and a strength estimate (Epley, counting reps in reserve)
+function lastTop(last) {
+  if (!last) return null;
+  const ws = working(last.sets).filter(st => st.w !== '' && +st.r > 0); if (!ws.length) return null;
+  const w = Math.max(...ws.map(st => +st.w)), top = ws.filter(st => +st.w === w), reps = top.map(st => +st.r);
+  const e1 = Math.max(...top.map(st => w * (1 + (+st.r + (RIR_LEFT[st.rir] || 0)) / 30)));
+  return { w, reps, n: ws.length, sum: reps.reduce((a, b) => a + b, 0), e1, failed: top.some(st => st.rir === 'failed') };
+}
+// Short line saying how a coach aim moves on from last time
+function progressWhy(c, L) {
+  const u = data.unit;
+  if (c.w < L.w) return `Lighter than last time (${L.w}${u}) to build back up.`;
+  if (c.w > L.w) return `Up ${Math.round((c.w - L.w) * 100) / 100}${u} from last time.`;
+  if (c.reps.length > L.n) return `One more set than last time.`;
+  const d = Math.round((c.reps.reduce((a, b) => a + b, 0) - L.sum) / Math.max(1, L.reps.length));
+  return d > 0 ? `About ${d} more rep${d > 1 ? 's' : ''} a set than last time.` : '';
+}
+// Jonny's rule: every aim beats last time by at least a rep a set on average, or a little more weight.
+// Aims at a lighter weight are left alone: those are deliberate step backs after a too-big jump.
+function ensureProgress(aim, en, s) {
+  if (!aim) return aim;
+  const c = aimParts(aim.text), L = lastTop(lastFor(en.exId, s.id));
+  if (!c || c.w == null || !L || c.w < L.w) return aim;
+  const total = c.reps.reduce((a, b) => a + b, 0);
+  if (c.w > L.w || c.reps.length > L.n || total >= L.sum + L.reps.length) return aim;
+  const u = data.unit, added = isAdded(en.exId), fmt = w => (added ? '+' : '') + w + u;
+  const n = Math.max(c.reps.length, L.reps.length), r = Math.ceil((L.sum + L.reps.length) / n);
+  const last = `last time (${fmt(L.w)} × ${L.reps.join(', ')})`;
+  if (r <= REP_HI) return { text: `${fmt(L.w)} × ${Array(n).fill(r).join(', ')}`, coach: false,
+    why: `Beats ${last} by a rep a set. Once every set hits ${REP_HI}, the weight goes up.` };
+  const w = stepW(L.w, 1, en.exId), est = added ? REP_LO : Math.floor(30 * (L.e1 / w - 1));
+  const rr = Math.min(REP_HI, Math.max(REP_LO - 2, est));
+  return { text: `${fmt(w)} × ${Array(n).fill(rr).join(', ')}`, coach: false,
+    why: `You hit ${REP_HI} on every set ${last}, so the weight goes up.` };
 }
 // The app's own aim for an exercise, built on published guidance rather than "one more rep":
 // - Double progression: work up to the top of a rep range on every set, then add load (ACSM 2009 position stand
