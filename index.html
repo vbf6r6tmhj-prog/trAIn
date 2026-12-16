@@ -2117,6 +2117,8 @@ function aimFor(en, s) {
     const est = Math.floor(30 * (L.e1 / c.w - 1));
     if (est < REP_LO - 2) {
       const a = own();
+      const ap = a && aimParts(a.text);
+      if (ap && ap.w === c.w) return { ...a, why: `Going up to ${c.w}${data.unit} is right, but ${c.reps[0]} reps on it is unlikely yet: last time (${lastTxt}) points to about ${Math.max(est, 1)} to ${ap.reps[0]}. Aim for ${ap.reps[0]}s, then build back up to ${REP_HI} before the next jump.` };
       if (a) return { ...a, why: `The coach said ${t}, but last time (${lastTxt}) says you'd likely get fewer than ${REP_LO - 2} reps at ${c.w}${data.unit}, so this is a smaller step. ${a.why || ''}`.trim() };
     }
   }
