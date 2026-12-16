@@ -2124,7 +2124,7 @@ function aimFor(en, s) {
   const fixed = ensureProgress(coach, en, s);
   if (fixed === coach) return coach;
   const a = own();   // the app's own aim already follows the trend and Jonny's rule
-  return a ? { ...a, why: `The coach's aim (${t}) only repeated last time. ${a.why || ''}`.trim() } : fixed;
+  return a ? { ...a, why: `The coach's aim (${t}) ${c.w === L.w && c.reps.reduce((x, y) => x + y, 0) < L.sum ? 'asked for less than last time' : 'only repeated last time'}. ${a.why || ''}`.trim() } : fixed;
 }
 // "26kg × 10, 10, 10" -> { w: 26, reps: [10, 10, 10] }
 function aimParts(text) {
@@ -2273,6 +2273,7 @@ function autoAim(en, s) {
       why: stallNote + `With 2-3 reps left last time, your sets say about ${nextR} reps at ${fmtW(nextW)}, so go up now rather than adding reps.` };
   }
   const t = Math.min(hi, Math.max(lo, Math.max(Math.round(avg), best) + add));
+  if (best > Math.round(avg) && t === Math.min(hi, best + add) && best - Math.min(...reps) >= 2) because.unshift(`your best set was ${best}, so the others can catch up`);
   const tail = because.length ? ` (${because.join('; ')})` : '';
   return { text: same(topW, t), coach: false, why: stallNote + `Same weight, ${t} on every set${tail}. Once every set hits ${hi}, the weight goes up.` };
 }
