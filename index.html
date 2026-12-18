@@ -1262,7 +1262,7 @@ function renderGym() {
     });
     const end = () => { if (x0 === null) return; x0 = null; r.classList.remove('dragging'); if (moved) { open = dx < -W / 2; set(open ? -W : 0); } };
     r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end);
-    r.onclick = () => { if (moved) { moved = false; return; } if (open) { open = false; set(0); return; } data.current.open = true; save(); render(); window.scrollTo(0, 0); };
+    r.onclick = () => { if (moved) { moved = false; return; } if (open) { open = false; set(0); return; } data.current.open = true; save(); render(); window.scrollTo(0, 0); checkForUpdate(); };
     $('#resumeDel').onclick = async () => {
       if (!(await ask(`Delete your unfinished ${data.current.dayName}? Nothing from it will be saved.`, 'Delete session'))) { open = false; set(0); return; }
       data.current = null; draft = null; save(); render(); toast('Session deleted');
@@ -1271,7 +1271,7 @@ function renderGym() {
   $$('[data-start]').forEach(b => b.onclick = async () => {
     if (data.current && workingCount(data.current) && !(await ask(`You have an unfinished ${data.current.dayName}. Throw it away and start a new session?`, 'Start new session'))) return;
     const d = plan.days.find(x => x.id === b.dataset.start) || null;
-    startSession(d); data.current.open = true; save(); render();
+    startSession(d); data.current.open = true; save(); render(); checkForUpdate();
   });
   $$('[data-open]').forEach(b => b.onclick = () => { editingId = b.dataset.open; render(); window.scrollTo(0, 0); });
 }
@@ -4166,6 +4166,22 @@ offerSharedPlan();
 autoReports();
 // Keep a copy of the app on the phone so it opens without signal
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Fresh aims every time (Jonny, 18 Dec): an iPhone keeps the app paused in the background, so a new version
+// (new aim rules) only arrived after closing the app fully. Now, when the app comes back to the screen or a
+// session is opened, it checks for a new version and, if there is one, reloads into it. Everything is already
+// saved on the phone, so the open session, its sets and timers carry on. It waits if you're typing or a sheet is open.
+let swReload = false;
+function checkForUpdate() {
+  if (!('serviceWorker' in navigator) || !navigator.onLine) return;
+  navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+}
+function reloadWhenSafe() {
+  const busy = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') || document.querySelector('#sheet .sheet');
+  if (busy) { setTimeout(reloadWhenSafe, 2000); return; }
+  save(); location.reload();
+}
+if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!swReload) { swReload = true; reloadWhenSafe(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
 </script>
 </body>
 </html>
