@@ -684,10 +684,12 @@ function formTip(exId) {
 function isAdded(exId) { return /^weighted\b/i.test(ex(exId).name || ''); }
 // What the weight is made of, which sets the steps the +/- buttons and aims use (kg):
 // 'db' dumbbells go 2kg at a time on even numbers (10, 12, 14), or on .5 (12.5, 14.5) where a gym's dumbbells end in .5;
-// 'bb' barbells go 2.5kg at a time (60, 62.5, 65); 'other' (machines, cables, added weight) keeps plain 2.5kg steps.
+// 'bb' barbells go 2.5kg at a time (60, 62.5, 65); 'cable' stacks go 2.5kg at a time from 2.5kg (2.5, 5, 7.5; Jonny, 21 Dec);
+// 'other' (machines, added weight) keeps plain 2.5kg steps.
 function equipOf(x) {
   const n = (x && x.name) || '';
   if (!x || x.type === 'cardio' || /^weighted\b/i.test(n)) return 'other';
+  if (!/machine/i.test(n) && /cable|pushdown|face pull|straight-arm/i.test(n)) return 'cable';
   if (/machine|cable|smith|pec deck|pulldown|pushdown|leg press|leg extension|leg curl|abductor|adductor|assisted|hack|split squat|lunge/i.test(n)) return 'other';
   if (/dumbbell|\bdb\b|hammer curl|concentration curl|kickback|goblet|arnold|\bfl(y|ye|ies)\b|front raise|lateral raise|pullover/i.test(n)) return 'db';
   if (/barbell|\bbb\b|ez-?bar|bench press|\bsquat\b|deadlift|\brdl\b|skull ?crusher|overhead press|hip thrust|good morning|t-bar/i.test(n)) return 'bb';
@@ -705,7 +707,7 @@ function stepW(w, dir, exId) {
     const next = dir > 0 ? Math.floor(b / 2 + 1e-9) * 2 + 2 : Math.ceil(b / 2 - 1e-9) * 2 - 2;
     return next < 0 ? 0 : r2(next + half);
   }
-  if (eq === 'bb') return r2(dir > 0 ? Math.floor(w / 2.5 + 1e-9) * 2.5 + 2.5 : Math.ceil(w / 2.5 - 1e-9) * 2.5 - 2.5);
+  if (eq === 'bb' || eq === 'cable') return r2(dir > 0 ? Math.floor(w / 2.5 + 1e-9) * 2.5 + 2.5 : Math.ceil(w / 2.5 - 1e-9) * 2.5 - 2.5);
   return r2(w + 2.5 * dir);
 }
 // Short rule for the AI so its targets use weights that exist
@@ -714,8 +716,8 @@ function weightRulesText() {
   const used = new Set(); (data.sessions || []).forEach(s => (s.entries || []).forEach(e => used.add(e.exId)));
   (activePlan().days || []).forEach(d => (d.items || []).forEach(i => used.add(i.exId)));
   const names = k => data.exercises.filter(x => used.has(x.id) && equipOf(x) === k).map(x => x.name);
-  const db = names('db'), bb = names('bb');
-  return `- Only suggest weights that exist. Dumbbells go up 2kg at a time on even numbers (10, 12, 14kg); if the log shows dumbbell weights ending in .5 (like 12.5), that gym's dumbbells end in .5, so keep the .5 (12.5, 14.5). Barbells go up 2.5kg at a time (60, 62.5, 65kg). Machines and cables: use the steps seen in the log.${db.length ? ` Dumbbell exercises: ${db.join(', ')}.` : ''}${bb.length ? ` Barbell exercises: ${bb.join(', ')}.` : ''}`;
+  const db = names('db'), bb = names('bb'), cb = names('cable');
+  return `- Only suggest weights that exist. Dumbbells go up 2kg at a time on even numbers (10, 12, 14kg); if the log shows dumbbell weights ending in .5 (like 12.5), that gym's dumbbells end in .5, so keep the .5 (12.5, 14.5). Barbells go up 2.5kg at a time (60, 62.5, 65kg). Cables go up 2.5kg at a time from 2.5kg (2.5, 5, 7.5, 10kg), so never 6kg or 11kg on a cable.${cb.length ? ` Cable exercises: ${cb.join(', ')}.` : ''} Machines: use the steps seen in the log.${db.length ? ` Dumbbell exercises: ${db.join(', ')}.` : ''}${bb.length ? ` Barbell exercises: ${bb.join(', ')}.` : ''}`;
 }
 function setText(exId, st) {
   if (isAdded(exId)) return `+${st.w || 0}${data.unit} × ${st.r || 0}${st.rir !== '' && st.rir != null ? ` · ${rirLabel(st.rir)}` : ''}`;
@@ -2103,7 +2105,8 @@ function coachAimOk(t) {
 //    The only aims allowed below last time are deliberate step backs to a lighter weight (too-big jump, rebuild).
 function aimFor(en, s) {
   if (en.coachAim) return { text: en.coachAim, coach: true };
-  const name = ex(en.exId).name.trim().toLowerCase(), r = lastTypeReport(s), t = r && r.targets[name];
+  const name = ex(en.exId).name.trim().toLowerCase(), r = lastTypeReport(s);
+  let t = r && r.targets[name];
   const own = () => ensureProgress(autoAim(en, s), en, s);
   if (!t || !coachAimOk(t)) return own();
   const last = lastFor(en.exId, s.id), c = aimParts(t), L = lastTop(last);
@@ -2125,6 +2128,11 @@ function aimFor(en, s) {
   if (c.w === L.w && c.reps.length <= L.n && Math.max(...c.reps) > Math.min(...L.reps) + 2) {
     const a = own();
     if (a) return { ...a, why: `The coach said ${t}, too big a jump from last time (${lastTxt}). ${a.why || ''}`.trim() };
+  }
+  if (data.unit === 'kg' && equipOf(ex(en.exId)) === 'cable' && Math.abs(c.w / 2.5 - Math.round(c.w / 2.5)) > 1e-6) {
+    // Cable stacks only go in 2.5kg steps: move a coach weight like 6kg to the nearest one that exists (5 or 7.5)
+    const fw = Math.max(2.5, Math.round(c.w / 2.5) * 2.5);
+    t = t.replace(/(\+?)(\d+(?:\.\d+)?)(\s*kg)/i, `$1${fw}$3`); c.w = fw;
   }
   const coach = { text: t, coach: true, why: progressWhy(c, L) };
   const fixed = ensureProgress(coach, en, s);
