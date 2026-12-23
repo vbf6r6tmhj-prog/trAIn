@@ -1618,7 +1618,7 @@ function renderEditPast(s) {
       ${typedInfo.cost != null ? `<div class="muted tiny" style="margin-top:6px">about $${typedInfo.cost.toFixed(2)}</div>` : ''}</div>` : ''}
     <div class="row" style="margin-top:14px"><span class="grow muted">Date</span><input type="date" id="sdate" class="pe-date" value="${d.date}"></div>
     <div class="row" style="margin-top:8px"><span class="grow muted">Session</span><select id="sday" class="pe-date">${dayOpts}</select></div>
-    ${d.entries.map((e, ei) => { let n = 0; const cardio = ex(e.exId).type === 'cardio'; return `<div class="card pe-ex"><div class="row"><b class="grow">${esc(ex(e.exId).name)}</b><button class="mini danger" data-delex="${ei}" aria-label="Remove exercise">✕</button></div>
+    ${d.entries.map((e, ei) => { let n = 0; const cardio = ex(e.exId).type === 'cardio'; return `<div class="card pe-ex"><div class="row"><b class="grow">${esc(ex(e.exId).name)}</b>${cardio ? '' : `<button class="link small" data-chex="${ei}" style="margin-right:14px">Change</button>`}<button class="mini danger" data-delex="${ei}" aria-label="Remove exercise">✕</button></div>
       ${cardio ? `<div class="row" style="margin-top:6px"><span class="grow muted">Time (minutes)</span><input type="number" inputmode="numeric" class="pe-date" style="width:90px" data-cmin="${ei}" value="${e.sets.length ? cardioMins(e.sets) : ''}" aria-label="Minutes"></div>` : `<div class="pe-set muted tiny" style="margin-top:4px"><span></span><span class="center">${cardio ? 'Level' : data.unit}</span><span></span><span class="center">${cardio ? 'Min' : 'Reps'}</span><span class="center">${cardio ? '' : 'RIR'}</span><span></span></div>
       ${e.sets.map((st, si) => `<div class="pe-set"><span class="muted small">${st.warm ? 'W' : ++n}</span>
         <input type="number" inputmode="decimal" step="any" value="${st.w}" data-k="w" data-e="${ei}" data-s="${si}" aria-label="Weight">
@@ -1644,6 +1644,14 @@ function renderEditPast(s) {
   $$('[data-dels]').forEach(b => b.onclick = () => { const [a, c] = b.dataset.dels.split(':').map(Number); d.entries[a].sets.splice(c, 1); render(); });
   $$('[data-adds]').forEach(b => b.onclick = () => { const e = d.entries[b.dataset.adds]; const q = e.sets[e.sets.length - 1] || { w: '', r: '' }; e.sets.push({ w: q.w, r: q.r, rir: '' }); render(); });
   $$('[data-delex]').forEach(b => b.onclick = async () => { if (await ask(`Remove ${ex(d.entries[+b.dataset.delex].exId).name} from this session?`, 'Remove')) { d.entries.splice(+b.dataset.delex, 1); render(); } });
+  // Logged under the wrong exercise: move it to the right one, keeping its sets and note
+  $$('[data-chex]').forEach(b => b.onclick = () => { const e = d.entries[+b.dataset.chex], was = ex(e.exId); openPicker(`Change ${was.name} to…`, id => {
+    if (id === e.exId) return;
+    if (ex(id).type === 'cardio') return toast('Pick a weights exercise');
+    if (d.entries.some(q => q !== e && q.exId === id)) return toast(`${ex(id).name} is already in this session`);
+    e.exId = id; if (e.swappedFrom === id) delete e.swappedFrom;
+    markBests(d, e); render(); toast(`Now ${ex(id).name}. Tap Save to keep it`);
+  }, was.muscle); });
   $('#addEx').onclick = () => openPicker('Add an exercise', id => { d.entries.push({ exId: id, sets: [{ w: '', r: '', rir: '' }] }); render(); });
   $('#notes').oninput = ev => { d.notes = ev.target.value; };
   if ($('#del')) $('#del').onclick = async () => { if (await ask(`Delete ${s.dayName} on ${prettyDay(s.date)} for good? This can't be undone.`, 'Delete session')) { data.sessions = data.sessions.filter(x => x.id !== s.id); save(); toast('Session deleted'); closePastEdit(null); } };
