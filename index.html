@@ -416,7 +416,7 @@ function seed() {
     ['Single-arm dumbbell row', 'Back'], ['Wide-grip lat pulldown', 'Back'], ['Narrow-grip lat pulldown', 'Back'], ['Pull-ups', 'Back'],
     ['Seated dumbbell shoulder press', 'Shoulders'], ['Machine shoulder press', 'Shoulders'], ['Barbell overhead press', 'Shoulders'],
     ['Dumbbell lateral raise', 'Shoulders'], ['Cable lateral raise', 'Shoulders'], ['Reverse fly', 'Shoulders'],
-    ['Incline seated dumbbell curl', 'Biceps'], ['Standing hammer curl', 'Biceps'], ['EZ-bar curl', 'Biceps'], ['EZ-bar preacher curl', 'Biceps'],
+    ['Incline seated dumbbell curl', 'Biceps'], ['Standing hammer curl', 'Biceps'], ['Standing EZ-bar curl', 'Biceps'], ['EZ-bar preacher curl', 'Biceps'],
     ['Tricep pushdown (bar)', 'Triceps'], ['Tricep pushdown (rope)', 'Triceps'], ['Overhead cable extension (rope)', 'Triceps'],
     ['Squat', 'Quads'], ['Leg press', 'Quads'], ['Leg extension', 'Quads'],
     ['Romanian deadlift', 'Hamstrings'], ['Leg curl', 'Hamstrings'], ['Standing leg curl', 'Hamstrings'],
@@ -436,7 +436,7 @@ function seed() {
         it('Leg extension', 3, '10-12'), it('Hip adductor machine', 2, '12-15')] },
       { id: uid(), name: 'Shoulders & Arms', blurb: 'Press · laterals · rear delts · arms', weekday: 3, items: [
         it('Machine shoulder press', 3, '10-12'), it('Cable lateral raise', 3, '12-15'), it('Standing hammer curl', 3, '12-15'),
-        it('Reverse fly', 2, '15-20'), it('EZ-bar curl', 2, '10-12'), it('Overhead cable extension (rope)', 2, '12-15')] },
+        it('Reverse fly', 2, '15-20'), it('Standing EZ-bar curl', 2, '10-12'), it('Overhead cable extension (rope)', 2, '12-15')] },
       { id: uid(), name: 'Cardio', blurb: 'Steep incline walk', weekday: 4, items: [it('Cardio', 1, '30 min')] },
       { id: uid(), name: 'Upper B', blurb: 'Dips · row · incline press · pulldown', weekday: 5, items: [
         it('Weighted dips', 3, '10-12'), it('Single-arm machine row', 3, '10-12'), it('Incline dumbbell press', 3, '10-12'),
@@ -482,6 +482,29 @@ function preacherFix(d) {
   });
   d.preacherFix = true; return d;
 }
+// 'EZ-bar curl' is now called 'Standing EZ-bar curl', so it can't be confused with the preacher one (same exercise, same history)
+function standingEzName(d) {
+  const old = d.exercises.find(x => x.name === 'EZ-bar curl');
+  if (old && !d.exercises.some(x => x.name.toLowerCase() === 'standing ez-bar curl')) old.name = 'Standing EZ-bar curl';
+  return d;
+}
+// One-time fix (23 Dec 2026): that day's preacher curls were really standing EZ-bar curls. Only on the phone with the
+// imported November history, only when it's clear which entry it is; every other day's preacher curls stay as they are.
+function standingEzFix(d) {
+  if (d.standingEzFix) return d;
+  const to = d.exercises.find(x => x.name.toLowerCase() === 'standing ez-bar curl');
+  if (to && (d.sessions || []).filter(x => x.date < '2026-11-29').length >= 10) {
+    const nameOf = id => (d.exercises.find(x => x.id === id) || { name: '' }).name;
+    const hits = [...d.sessions, ...(d.current ? [d.current] : [])].filter(x => x.date === '2026-12-23' && !x.entries.some(e => e.exId === to.id && e.sets.length))
+      .flatMap(x => x.entries.filter(e => e.sets.length && /preacher/i.test(nameOf(e.exId))).map(e => ({ x, e })));
+    if (hits.length === 1) {
+      const { x, e } = hits[0];
+      x.entries = x.entries.filter(q => q.exId !== to.id);
+      e.exId = to.id; if (e.swappedFrom === to.id) delete e.swappedFrom;
+    }
+  }
+  d.standingEzFix = true; return d;
+}
 function rirToRanges(d) {
   if (d.rirRanges) return d;
   const fix = st => { if (st.rir === '' || st.rir == null || rirOpts().includes(st.rir)) return; const n = st.rir === '5+' ? 5 : +st.rir; st.rir = n <= 0 ? '0-1' : n === 1 ? '1-2' : '2-3'; };
@@ -491,7 +514,7 @@ function rirToRanges(d) {
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d && d.version === 2) { const u = preacherFix(wideFlyFix2(wideFlyFix(rirToRanges(addLibrary(upgradePlan(d)))))); if (!u.profile && !u.needsSetup) u.profile = { ...FIRST_PROFILE }; return u; }
+    if (d && d.version === 2) { const u = standingEzFix(standingEzName(preacherFix(wideFlyFix2(wideFlyFix(rirToRanges(addLibrary(upgradePlan(d)))))))); if (!u.profile && !u.needsSetup) u.profile = { ...FIRST_PROFILE }; return u; }
   } catch (e) {}
   const d = addLibrary(seed());
   d.needsSetup = true; d.profile = null;
@@ -533,6 +556,8 @@ function save() {
 }
 function exByName(d, name, create) {
   let e = d.exercises.find(x => x.name.toLowerCase() === name.trim().toLowerCase());
+  const other = { 'ez-bar curl': 'standing ez-bar curl', 'standing ez-bar curl': 'ez-bar curl' }[name.trim().toLowerCase()];   // renamed 23 Dec
+  if (!e && other) e = d.exercises.find(x => x.name.toLowerCase() === other);
   if (!e && create) { e = { id: uid(), name: name.trim(), muscle: 'Other', type: 'weight' }; d.exercises.push(e); }
   return e;
 }
@@ -875,7 +900,7 @@ const DAYS_LOWER_A = ['Lower A', [T('Squat', 3, '6-10'), T('Romanian deadlift', 
 const DAYS_UPPER_B = ['Upper B', [T('Incline dumbbell press', 3, '8-12'), T('Pull-ups', 3, '6-10'), T('Chest-supported row', 3, '8-12'), T('Dumbbell lateral raise', 3, '12-20'), T('Standing hammer curl', 2, '10-15'), T('Overhead cable extension (rope)', 2, '10-15')]];
 const DAYS_LOWER_B = ['Lower B', [T('Leg press', 3, '10-15'), T('Hip thrust', 3, '8-12'), T('Bulgarian split squat', 2, '8-12'), T('Seated leg curl', 3, '10-15'), T('Seated calf raise', 3, '12-20')]];
 const DAYS_PUSH = ['Push', [T('Flat barbell bench press', 3, '6-10'), T('Incline dumbbell press', 3, '8-12'), T('Seated dumbbell shoulder press', 2, '8-12'), T('Cable lateral raise', 3, '12-20'), T('Tricep pushdown (rope)', 2, '10-15'), T('Overhead cable extension (rope)', 2, '10-15')]];
-const DAYS_PULL = ['Pull', [T('Pull-ups', 3, '6-10'), T('Seated cable row', 3, '8-12'), T('Machine lat pulldown', 2, '8-12'), T('Face pull', 2, '12-20'), T('EZ-bar curl', 2, '8-12'), T('Standing hammer curl', 2, '10-15')]];
+const DAYS_PULL = ['Pull', [T('Pull-ups', 3, '6-10'), T('Seated cable row', 3, '8-12'), T('Machine lat pulldown', 2, '8-12'), T('Face pull', 2, '12-20'), T('Standing EZ-bar curl', 2, '8-12'), T('Standing hammer curl', 2, '10-15')]];
 const DAYS_LEGS = ['Legs', [T('Squat', 3, '6-10'), T('Romanian deadlift', 3, '8-10'), T('Leg press', 2, '10-15'), T('Leg extension', 2, '10-15'), T('Lying leg curl', 2, '10-15'), T('Standing calf raise', 3, '10-15')]];
 const TEMPLATES = [
   { id: 'fb', name: 'Full body', fits: [2, 3], about: 'Your whole body every session. Best for 2 or 3 days a week.', days: [
@@ -888,7 +913,7 @@ const TEMPLATES = [
     ['Chest', [T('Flat barbell bench press', 3, '6-10'), T('Incline dumbbell press', 3, '8-12'), T('Machine chest press', 2, '8-12'), T('Cable fly', 3, '12-15')]],
     ['Back', [T('Pull-ups', 3, '6-10'), T('Seated cable row', 3, '8-12'), T('Machine lat pulldown', 3, '8-12'), T('Straight-arm pulldown', 2, '12-15')]],
     ['Shoulders', [T('Seated dumbbell shoulder press', 3, '8-12'), T('Dumbbell lateral raise', 3, '12-20'), T('Cable lateral raise', 2, '12-20'), T('Face pull', 3, '12-20')]],
-    ['Arms', [T('EZ-bar curl', 3, '8-12'), T('Skull crushers', 3, '8-12'), T('Standing hammer curl', 2, '10-15'), T('Tricep pushdown (rope)', 2, '10-15'), T('Incline seated dumbbell curl', 2, '10-15')]],
+    ['Arms', [T('Standing EZ-bar curl', 3, '8-12'), T('Skull crushers', 3, '8-12'), T('Standing hammer curl', 2, '10-15'), T('Tricep pushdown (rope)', 2, '10-15'), T('Incline seated dumbbell curl', 2, '10-15')]],
     DAYS_LEGS] },
 ];
 let setup = null;   // the setup being filled in
