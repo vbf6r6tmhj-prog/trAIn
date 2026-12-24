@@ -2853,13 +2853,13 @@ function swapLinks() {
       }
       if (!main) return;
       const asked = main;
+      // Going back to the original after a stand-in isn't a new swap
+      if ((links[asked] && links[asked].main === id) || extra.some(l => l.main === id && l.id === asked)) return;
       if (links[main]) main = links[main].main;   // a stand-in for a stand-in belongs to the original exercise
       if (links[id] && links[id].main === main) { links[id].days.add(s.dayName); return; }
       const taken = links[id] || mains.has(id);
       if (taken) main = asked;
       if (main === id || ids.includes(main)) return;
-      // Going back to the original after a stand-in isn't a new swap
-      if (taken && ((links[main] && links[main].main === id) || extra.some(l => l.main === id && l.id === main))) return;
       const again = extra.find(l => l.id === id && l.main === main); if (again) { again.days.add(s.dayName); return; }
       const m = h(main).filter(p => p.date < s.date).pop(), p = h(id).find(q => q.date === s.date);
       if (!m || !p || !(m.a > 0) || !(p.a > 0)) return;
