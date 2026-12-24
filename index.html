@@ -2825,15 +2825,16 @@ const MOVES = [
   ['squat', /squat/i], ['legpress', /leg press/i], ['legcurl', /leg curl|hamstring curl/i], ['legext', /leg extension/i], ['calf', /calf/i], ['lunge', /lunge|step-?up/i],
   ['abductor', /abduct/i], ['adductor', /adduct/i], ['hinge', /deadlift|\brdl\b|good morning/i], ['hip', /hip thrust|glute bridge/i],
   ['triceps', /tricep|pushdown|skull|kickback|close-grip bench|overhead[\w\s-]*extension/i], ['dip', /\bdips?\b/i], ['chestpress', /bench|chest press|push-?up|(incline|decline|flat)[\w\s-]*press/i],
-  ['pulldown', /pull-?down|pull-?ups?|chin-?ups?/i], ['row', /\brows?\b/i], ['curl', /curl/i],
+  ['pulldown', /(pull|pulley)[\s-]?downs?\b|lat pull|pull[\s-]?ups?\b|chin[\s-]?ups?\b/i], ['row', /\brows?\b/i], ['curl', /curl/i],
 ];
 const moveOf = id => (MOVES.find(m => m[1].test(ex(id).name)) || [null])[0];
 // Similar exercises that stood in for another, worked out from the logged sessions:
-// { subId: { main, k, date, days, fresh } }. k puts the stand-in's scores on the main exercise's scale: its first go counts as
+// by: { subId: { main, k, date, days, fresh } }. k puts the stand-in's scores on the main exercise's scale: its first go counts as
 // level with the main exercise's last go, and it moves by its own change from there. The two weights are never compared.
-// fresh = the stand-in had never been done before, so its own graph can carry on from the main exercise's.
+// fresh = the stand-in wasn't a regular already (under 3 goes before), so its own graph can carry on from the main exercise's.
+// extra: the same for an exercise already tied to another one, so every swap still shows on the graph of what it replaced.
 function swapLinks() {
-  const all = finishedSessions(), asc = all.slice().reverse(), links = {}, mains = new Set(), hist = {};
+  const all = finishedSessions(), asc = all.slice().reverse(), links = {}, extra = [], mains = new Set(), hist = {};
   const h = id => hist[id] || (hist[id] = exHistory(id, all));
   const lifts = x => x.entries.filter(e => ex(e.exId).type !== 'cardio' && working(e.sets).some(st => st.w !== '' && +st.r > 0)).map(e => e.exId);
   asc.forEach((s, i) => {
@@ -2841,28 +2842,37 @@ function swapLinks() {
     ids.forEach(id => {
       const from = s.entries.find(e => e.exId === id).swappedFrom, mv = moveOf(id); let main = null;
       if (from && from !== id && !ids.includes(from) && (mv && moveOf(from) ? mv === moveOf(from) : ex(from).muscle === ex(id).muscle)) main = from;
-      else if (!from && mv && before.length && !before.some(b => b.includes(id))) {
+      else if (!from && before.length && !before.some(b => b.includes(id))) {
         // Added by hand rather than with Swap: one new exercise in place of one missing one of the same movement,
         // where the missing one was a regular (3+ goes), so trying things out doesn't join graphs up
-        const gone = [...new Set(before.flat())].filter(q => !ids.includes(q) && moveOf(q) === mv);
-        const added = ids.filter(q => moveOf(q) === mv && !before.some(b => b.includes(q)));
+        // A name that doesn't say the movement ("PureStrength machine") goes by muscle instead
+        const same = q => mv ? moveOf(q) === mv : ex(q).muscle === ex(id).muscle;
+        const gone = [...new Set(before.flat())].filter(q => !ids.includes(q) && same(q));
+        const added = ids.filter(q => same(q) && !before.some(b => b.includes(q)));
         if (gone.length === 1 && added.length === 1 && h(gone[0]).filter(p => p.date < s.date).length >= 3) main = gone[0];
       }
       if (!main) return;
+      const asked = main;
       if (links[main]) main = links[main].main;   // a stand-in for a stand-in belongs to the original exercise
+      if (links[id] && links[id].main === main) { links[id].days.add(s.dayName); return; }
+      const taken = links[id] || mains.has(id);
+      if (taken) main = asked;
       if (main === id || ids.includes(main)) return;
-      if (links[id]) { if (links[id].main === main) links[id].days.add(s.dayName); return; }
-      if (mains.has(id)) return;
+      // Going back to the original after a stand-in isn't a new swap
+      if (taken && ((links[main] && links[main].main === id) || extra.some(l => l.main === id && l.id === main))) return;
+      const again = extra.find(l => l.id === id && l.main === main); if (again) { again.days.add(s.dayName); return; }
       const m = h(main).filter(p => p.date < s.date).pop(), p = h(id).find(q => q.date === s.date);
       if (!m || !p || !(m.a > 0) || !(p.a > 0)) return;
-      links[id] = { main, k: m.a / p.a, date: s.date, days: new Set([s.dayName]), fresh: h(id)[0].date === s.date }; mains.add(main);
+      if (taken) { extra.push({ id, main, k: m.a / p.a, date: s.date, days: new Set([s.dayName]) }); return; }
+      links[id] = { main, k: m.a / p.a, date: s.date, days: new Set([s.dayName]), fresh: h(id).filter(q => q.date < s.date).length < 3 }; mains.add(main);
     });
   });
-  return links;
+  return { by: links, extra };
 }
 // An exercise's history with its similar swaps mixed in. Each point has v (height on this exercise's scale), prev (the same
 // exercise's time before, so better or lower is always like for like) and swap (true when it's the other exercise).
-function linkedHistory(exId, sessions, links = swapLinks()) {
+function linkedHistory(exId, sessions, swaps = swapLinks()) {
+  const links = swaps.by;
   const own = (id, swap, k) => exHistory(id, sessions).map((p, i, h) => ({ ...p, exId: id, swap, v: p.a * k, prev: h[i - 1] || null }));
   const pts = own(exId, false, 1), me = links[exId];
   const root = me ? (me.fresh ? me.main : null) : exId; if (!root) return pts;
@@ -2871,6 +2881,7 @@ function linkedHistory(exId, sessions, links = swapLinks()) {
   if (me) add(own(root, true, 1 / mine));
   const day = {}; sessions.forEach(s => { (day[s.date] = day[s.date] || []).push(s.dayName); });
   Object.entries(links).forEach(([id, l]) => { if (l.main === root && id !== exId) add(own(id, true, l.k / mine).filter(p => p.date >= l.date && (day[p.date] || []).some(d => l.days.has(d)))); });
+  swaps.extra.forEach(l => { if (l.main === exId) add(own(l.id, true, l.k).filter(p => p.date >= l.date && (day[p.date] || []).some(d => l.days.has(d)))); });
   return pts.sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -2909,10 +2920,10 @@ function areaStats(area, sessions, weeks) {
   // first session (=100), averaged across every exercise started so far. Exercises not done yet this week keep their
   // last level, so a part-done week isn't dragged down by which exercises happen to be done first.
   // A similar swap carries on its main exercise's line instead of starting again as a separate one.
-  const links = swapLinks(), carried = hist.filter(x => { const l = links[x.id]; return !(l && l.fresh && exIds.includes(l.main)); }).map(x => x.id);
+  const links = swapLinks().by, carried = hist.filter(x => { const l = links[x.id]; return !(l && l.fresh && exIds.includes(l.main)); }).map(x => x.id);
   hist.forEach(x => { const l = links[x.id]; if (l && l.fresh && exIds.includes(l.main) && !carried.includes(l.main)) carried.push(l.main); });
   const lines = carried.map(id => { const subs = hist.filter(x => links[x.id] && links[x.id].fresh && links[x.id].main === id);
-    return { h: [...((hist.find(x => x.id === id) || { h: [] }).h), ...subs.flatMap(x => x.h.map(p => ({ ...p, a: p.a * links[x.id].k })))].sort((a, b) => a.date.localeCompare(b.date)) }; });
+    return { h: [...((hist.find(x => x.id === id) || { h: [] }).h), ...subs.flatMap(x => x.h.filter(p => p.date >= links[x.id].date).map(p => ({ ...p, a: p.a * links[x.id].k })))].sort((a, b) => a.date.localeCompare(b.date)) }; });
   const index = weeks.map(w => {
     const r = lines.filter(x => x.h.length > 1).map(x => { const upTo = x.h.filter(p => p.week <= w); if (!upTo.length) return null;
       const lw = upTo[upTo.length - 1].week; return Math.max(...upTo.filter(p => p.week === lw).map(p => p.a)) / x.h[0].a; }).filter(v => v !== null);
